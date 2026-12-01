@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -54,7 +55,8 @@ class ProtectionTests(unittest.TestCase):
 
     def test_apis_require_login(self):
         for url in ["/api/metadata", "/api/exercises", "/api/workout-sets",
-                    "/api/progression?target=Bodyweight%20Squat", "/api/profile"]:
+                    "/api/progression?target=Bodyweight%20Squat", "/api/profile",
+                    "/api/progress"]:
             self.assertEqual(self.client.get(url).status_code, 401, url)
 
     def test_login_page_is_public(self):
@@ -170,6 +172,83 @@ class AccountTests(unittest.TestCase):
         # Changing the profile removes the outdated plan.
         again.put("/api/profile", json=dict(PROFILE, age=30), headers={"X-CSRF-Token": token(again, "/")})
         self.assertIsNone(again.get("/api/profile").get_json()["plan"])
+
+    def test_tick_untick_and_progress_are_per_user(self):
+        first, _ = self.register()
+        second, _ = self.register()
+        headers = {"X-CSRF-Token": token(first, "/")}
+        today = datetime.now(timezone.utc).date().isoformat()
+        names = ["Bodyweight Squat", "Push-Up"]
+
+        def update(slot, exercises, done):
+            response = first.put("/api/progress", headers=headers, json={
+                "date": today, "slot": slot, "exercises": exercises, "done": done
+            })
+            self.assertEqual(response.status_code, 200)
+            return response.get_json()
+
+        update("Day 1", names, True)
+        data = update("Day 1", names, True)  # ticking twice keeps one row each
+        self.assertEqual(len(data["completions"]), 2)
+        self.assertEqual(data["node_status"]["Push-Up"], "mastered")
+
+        other = second.get("/api/progress?date=" + today).get_json()
+        self.assertEqual(other["completions"], [])
+
+        # Unticking on Today also removes a tick made in a plan day today.
+        data = update("today", ["Push-Up"], False)
+        self.assertEqual([item["name"] for item in data["completions"]], ["Bodyweight Squat"])
+        data = update("Day 1", ["Bodyweight Squat"], False)
+        self.assertEqual(data["completions"], [])
+
+        # Saving a profile clears the plan but keeps the history.
+        update("today", names, True)
+        first.put("/api/profile", json=PROFILE, headers=headers)
+        data = first.get("/api/progress?date=" + today).get_json()
+        self.assertEqual(len(data["completions"]), 2)
+
+    def test_changing_the_goal_keeps_the_streak(self):
+        client, _ = self.register()
+        headers = {"X-CSRF-Token": token(client, "/")}
+        today = datetime.now(timezone.utc).date().isoformat()
+
+        def save(days):
+            response = client.put("/api/profile?date=" + today, headers=headers,
+                                  json=dict(PROFILE, days_per_week=days))
+            self.assertEqual(response.status_code, 200)
+
+        def tracker():
+            return client.get("/api/progress?date=" + today).get_json()["tracker"]
+
+        save(1)
+        client.put("/api/progress", headers=headers, json={
+            "date": today, "slot": "today", "exercises": ["Push-Up"], "done": True
+        })
+        for days in [5, 4]:  # changing twice updates the same stored week
+            save(days)
+            data = tracker()
+            self.assertEqual((data["streak_weeks"], data["weekly_goal"]), (1, 1))
+
+        # Once the week is no longer complete, the next change releases it.
+        client.put("/api/progress", headers=headers, json={
+            "date": today, "slot": "today", "exercises": ["Push-Up"], "done": False
+        })
+        save(3)
+        self.assertEqual(tracker()["weekly_goal"], 3)
+        self.assertEqual(client.put("/api/profile?date=2000-01-01", headers=headers,
+                                    json=PROFILE).status_code, 400)
+
+    def test_invalid_progress_updates(self):
+        client, _ = self.register()
+        headers = {"X-CSRF-Token": token(client, "/")}
+        good = {"date": datetime.now(timezone.utc).date().isoformat(), "slot": "today",
+                "exercises": ["Push-Up"], "done": True}
+        for change in [{"date": "2000-01-01"}, {"date": None}, {"slot": "Day 9"},
+                       {"exercises": []}, {"exercises": ["Nope"]}, {"exercises": [{}]},
+                       {"done": "yes"}]:
+            response = client.put("/api/progress", headers=headers, json=dict(good, **change))
+            self.assertEqual(response.status_code, 400, change)
+        self.assertEqual(client.put("/api/progress", headers=headers, json=[1]).status_code, 400)
 
     def test_invalid_profile_is_not_saved(self):
         client, _ = self.register()

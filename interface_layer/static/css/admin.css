@@ -1,0 +1,27 @@
+/* Admin Area styles. Colours and fonts come from style.css. */
+.admin-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;}
+.admin-bar a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:700;padding:10px 15px;border-radius:999px;white-space:nowrap;}
+.admin-bar a:hover{color:#fff;}
+.admin-bar a.active{color:var(--accent);background:rgba(110,220,245,.12);}
+.admin-badge{background:#a78bfa;color:#17102e;font-size:11px;font-weight:900;letter-spacing:1px;text-transform:uppercase;padding:6px 11px;border-radius:999px;}
+/* In User Preview the admin bar sits above the normal user header. */
+.admin-strip{display:flex;justify-content:center;padding:12px 20px;border-bottom:1px solid var(--line);background:#141414;}
+
+/* Live comparison tables in User Preview. */
+/* Narrow screens scroll the table sideways instead of squeezing it. */
+.table-scroll{overflow-x:auto;}
+.time-cell span{font-weight:800;}
+.bar{height:10px;margin-top:7px;border-radius:99px;background:#343434;overflow:hidden;}
+.bar-fill{height:100%;min-width:3px;border-radius:99px;background:#a78bfa;}
+.fastest .bar-fill{background:var(--accent);}
+.fastest .time-cell span{color:var(--accent);}
+.compare-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin:16px 0;min-width:0;}
+.compare-card h3{margin:0 0 6px;font-size:16px;}
+.compare-card p{margin:0 0 8px;color:var(--muted);font-size:12px;}
+.live-table{width:100%;min-width:820px;border-collapse:collapse;text-align:left;table-layout:fixed;}
+.live-table th:nth-child(1){width:36%;}
+.live-table th:nth-child(2){width:22%;}
+.live-table th,.live-table td{padding:11px 12px 11px 0;border-bottom:1px solid var(--line);font-size:12px;vertical-align:top;}
+.live-table td small{display:block;margin-top:4px;color:var(--muted);font-size:11px;line-height:1.5;}
+.live-table td small.result-line{color:#d7dbe0;}
+.current-tag{display:inline-block;padding:2px 7px;border-radius:99px;background:rgba(167,139,250,.18);color:#c4b0ff;font-size:9px;font-weight:800;}

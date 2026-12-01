@@ -76,11 +76,10 @@ def parse_profile(payload):
         raise ValueError("level must be beginner, intermediate, or expert.")
 
     goals = payload.get("goals")
-    if not isinstance(goals, list) or len(goals) == 0:
-        raise ValueError("Select at least one training goal.")
-    for goal in goals:
-        if goal not in ALLOWED_GOALS:
-            raise ValueError("Unknown training goal: " + str(goal))
+    if not isinstance(goals, list) or len(goals) != 1:
+        raise ValueError("Select exactly one training goal.")
+    if goals[0] not in ALLOWED_GOALS:
+        raise ValueError("Unknown training goal: " + str(goals[0]))
 
     equipment = payload.get("equipment", [])
     if not isinstance(equipment, list):
@@ -95,6 +94,9 @@ def parse_profile(payload):
     for group in focus_muscles:
         if group not in GROUPS:
             raise ValueError("Unknown focus muscle group: " + str(group))
+    # Selecting every group is the same as no focus, so it is not allowed.
+    if len(set(focus_muscles)) >= len(GROUPS):
+        raise ValueError("Select fewer than all muscle groups as focus, or none.")
 
     bmi_standard = payload.get("bmi_standard", "asian")
     if bmi_standard not in BMI_STANDARDS:

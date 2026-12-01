@@ -100,3 +100,54 @@ def shortest_path(graph, target):
     if target not in parent:
         return []
     return build_path(parent, target)
+
+
+def find_families(graph):
+    """Group exercises that are linked by progression edges, in either direction."""
+    adjacency_list = graph.adjacency_list
+    neighbours = {}
+    for node in adjacency_list:
+        neighbours[node] = []
+    for node in adjacency_list:
+        for next_node in adjacency_list[node]:
+            neighbours[node].append(next_node)
+            neighbours[next_node].append(node)
+
+    families = []
+    visited = set()
+    # One BFS per unvisited exercise collects one connected family.
+    for start in adjacency_list:
+        if start in visited:
+            continue
+        visited.add(start)
+        queue = [start]
+        head = 0
+        while head < len(queue):
+            node = queue[head]
+            head += 1
+            for other in neighbours[node]:
+                if other not in visited:
+                    visited.add(other)
+                    queue.append(other)
+        families.append(queue)
+    return families
+
+
+def node_statuses(graph, done_names):
+    """Mark every exercise as "mastered", "next" or "locked".
+
+    An exercise is next when it has no earlier step, or any earlier step is mastered.
+    """
+    adjacency_list = graph.adjacency_list
+    statuses = {}
+    for node in adjacency_list:
+        statuses[node] = "locked"
+    for root in find_roots(graph):
+        statuses[root] = "next"
+    for node in adjacency_list:
+        if node in done_names:
+            statuses[node] = "mastered"
+            for next_node in adjacency_list[node]:
+                if next_node not in done_names:
+                    statuses[next_node] = "next"
+    return statuses

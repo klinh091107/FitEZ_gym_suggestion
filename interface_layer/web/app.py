@@ -3,7 +3,7 @@
 import json
 import os
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 from pathlib import Path
 
@@ -16,9 +16,13 @@ from data_layer import database
 from data_layer.data_loader import load_data, load_muscle_images
 from application_logic_layer import auth
 from application_logic_layer.profile_parser import ALLOWED_GOALS, ALLOWED_EQUIPMENT, LEVELS, parse_profile
-from application_logic_layer.recommender import recommend, public_exercise
+from application_logic_layer.recommender import recommend, public_exercise, last_today_groups
 from application_logic_layer.workout_sets import build_workout_sets
+from application_logic_layer.progress import build_progress, goals_to_keep, parse_date, parse_update
 from dsa_core_layer.progression_graph import build_graph, has_cycle, shortest_path
+from interface_layer.web.admin import (
+    ADMIN_USERNAME, admin_pages, admin_required, is_admin, is_admin_login, start_admin_session
+)
 
 # The project root contains exactly four runtime layers.
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -94,6 +98,8 @@ def catalog_item(exercise):
         "category": exercise["category"],
         "primary_muscle": exercise["primary_muscle"],
         "duration_min": exercise["duration_min"],
+        # Muscle training durations are the time of one set.
+        "per_set": exercise["activity_type"] == "WeightTraining",
         "role": exercise["role"],
         "needs_bar": exercise["needs_bar"]
     }
@@ -122,7 +128,7 @@ def check_csrf_token():
     if expected and secrets.compare_digest(sent.encode(), expected.encode()):
         return None
 
-    if request.path.startswith("/api/"):
+    if request.path.startswith(("/api/", "/admin/api/")):
         return jsonify({"error": "Your session has changed. Please reload the page."}), 403
     if request.endpoint in ("login", "register"):
         return redirect(url_for(request.endpoint, expired=1))
@@ -144,6 +150,7 @@ def login_required(view):
             return redirect(url_for("login"))
 
         g.user = user
+        g.store = database  # the admin preview swaps this for temporary storage
         return view(*args, **kwargs)
     return wrapped
 
@@ -192,6 +199,8 @@ def register():
         error = auth.validate_registration(
             username, email, password, request.form.get("confirm_password", "")
         )
+        if error is None and username == ADMIN_USERNAME:
+            error = "That username or email is already registered."
         if error is None:
             try:
                 user_id = database.create_user(username, email, auth.hash_password(password))
@@ -209,8 +218,11 @@ def register():
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
+    """One login page for normal users and the admin."""
     if "user_id" in session:
         return redirect(url_for("home"))
+    if is_admin():
+        return redirect(url_for("admin.preview"))
 
     error = None
     login_name = ""
@@ -221,6 +233,10 @@ def login():
         if not login_name or not password:
             error = "Enter your email or username and your password."
             status = 400
+        elif is_admin_login(login_name, password):
+            # Checked first: the admin has no database record.
+            start_admin_session()
+            return redirect(url_for("admin.preview"))
         else:
             user = database.find_user_by_login(login_name)
             # One message for both cases, so it does not reveal which accounts exist.
@@ -261,8 +277,8 @@ def muscle_image(filename):
 def get_profile_api():
     """Return the logged-in user's saved profile and latest plan."""
     return jsonify({
-        "profile": database.get_profile(g.user["id"]),
-        "plan": database.get_plan(g.user["id"])
+        "profile": g.store.get_profile(g.user["id"]),
+        "plan": g.store.get_plan(g.user["id"])
     })
 
 
@@ -275,11 +291,22 @@ def save_profile_api():
         return jsonify({"error": "Request body must contain valid JSON."}), 400
     try:
         profile = parse_profile(payload)
+        # The browser's local date decides which week is the current one.
+        local_date = request.args.get("date")
+        day = utc_today() if local_date is None else parse_date(local_date, utc_today())
     except ValueError as error:
         return jsonify({"error": str(error)}), 400
 
     # The user id comes from the session, never from the request.
-    database.save_profile(g.user["id"], profile)
+    user_id = g.user["id"]
+    old = g.store.get_profile(user_id)
+    week_goals = {}
+    if old is not None and old["days_per_week"] != profile["days_per_week"]:
+        week_goals = goals_to_keep(
+            g.store.get_completions(user_id), g.store.get_week_goals(user_id),
+            old["days_per_week"], day
+        )
+    g.store.save_profile(user_id, profile, week_goals)
     return jsonify({"profile": profile})
 
 
@@ -376,20 +403,83 @@ def workout_sets_api():
 @login_required
 def recommendation_api():
     """Generate and save a plan from the logged-in user's stored profile."""
-    profile = database.get_profile(g.user["id"])
+    profile = g.store.get_profile(g.user["id"])
     if profile is None:
         return jsonify({"error": "Please complete and save your profile first."}), 400
 
     try:
-        result = recommend(profile, DATASET)
+        avoid_groups = last_today_groups(g.store.get_completions(g.user["id"]), DATASET["by_name"])
+        result = recommend(profile, DATASET, avoid_groups)
     except ValueError as error:
         return jsonify({"error": str(error)}), 400
     except Exception:
         app.logger.exception("Unexpected recommendation error")
         return jsonify({"error": "Something went wrong while generating the plan. Please try again."}), 500
 
-    database.save_plan(g.user["id"], result)
+    g.store.save_plan(g.user["id"], result)
     return jsonify(result)
+
+
+def utc_today():
+    return datetime.now(timezone.utc).date()
+
+
+def progress_response(day):
+    user_id = g.user["id"]
+    return jsonify(build_progress(
+        g.store.get_completions(user_id), g.store.get_profile(user_id),
+        GRAPH, DATASET["by_name"], day, g.store.get_week_goals(user_id)
+    ))
+
+
+@app.get("/api/progress")
+@login_required
+def get_progress_api():
+    """Return the logged-in user's progress as of their local date."""
+    try:
+        day = parse_date(request.args.get("date"), utc_today())
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
+    return progress_response(day)
+
+
+@app.put("/api/progress")
+@login_required
+def update_progress_api():
+    """Tick or untick exercises, then return the new progress."""
+    try:
+        day, slot, names, done = parse_update(
+            request.get_json(silent=True), DATASET["by_name"], utc_today()
+        )
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
+
+    change = g.store.add_completions if done else g.store.remove_completions
+    change(g.user["id"], day, slot, names)
+    return progress_response(day)
+
+
+# ---------- Admin area ----------
+
+# User Preview runs the same views as the user API, behind the admin check.
+# view.__wrapped__ is the view without its @login_required.
+ADMIN_PREVIEW_ROUTES = [
+    ("GET", "/api/profile", get_profile_api),
+    ("PUT", "/api/profile", save_profile_api),
+    ("GET", "/api/metadata", metadata),
+    ("GET", "/api/exercises", all_exercises),
+    ("GET", "/api/progression", progression_api),
+    ("GET", "/api/workout-sets", workout_sets_api),
+    ("POST", "/api/recommend", recommendation_api),
+    ("GET", "/api/progress", get_progress_api),
+    ("PUT", "/api/progress", update_progress_api),
+]
+for method, path, view in ADMIN_PREVIEW_ROUTES:
+    app.add_url_rule(
+        "/admin" + path, "admin_preview_" + view.__name__ + "_" + method,
+        admin_required(view.__wrapped__), methods=[method]
+    )
+app.register_blueprint(admin_pages)
 
 
 if __name__ == "__main__":

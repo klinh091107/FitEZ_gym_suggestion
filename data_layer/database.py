@@ -5,18 +5,19 @@ DATABASE_URL chooses the database:
   sqlite:///some/file.db -> SQLite file (a relative path is relative to the project root)
   postgresql://...       -> PostgreSQL (cloud)
 
-Tables are defined in user_data.py. Profile and plan queries always filter by user_id.
+Tables are defined in user_data.py. Profile, plan, completion and weekly goal queries always filter by user_id.
 """
 
 import os
 from contextlib import contextmanager
+from datetime import timedelta
 from pathlib import Path
 
 from sqlalchemy import create_engine, delete, event, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 
-from .user_data import Base, Plan, Profile, User, utc_now
+from .user_data import Base, Completion, Plan, Profile, User, WeeklyGoal, utc_now
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 
@@ -136,11 +137,18 @@ def get_profile(user_id):
     ensure_tables()
     with session_scope() as session:
         profile = session.get(Profile, user_id)
-        return None if profile is None else profile.data
+        if profile is None:
+            return None
+        # Profiles saved before the one-goal rule may list several: keep the first.
+        return {**profile.data, "goals": profile.data["goals"][:1]}
 
 
-def save_profile(user_id, profile):
-    """Create or replace the profile. The old plan no longer matches, so delete it."""
+def save_profile(user_id, profile, week_goals=None):
+    """Create or replace the profile. The old plan no longer matches, so delete it.
+
+    week_goals maps a Monday to the goal to keep for that week, or to None to
+    remove it. They are saved together with the profile.
+    """
     ensure_tables()
     with session_scope() as session:
         row = session.get(Profile, user_id)
@@ -149,6 +157,23 @@ def save_profile(user_id, profile):
         else:
             row.data = profile
         session.execute(delete(Plan).where(Plan.user_id == user_id))
+        for monday, goal in (week_goals or {}).items():
+            kept = session.get(WeeklyGoal, (user_id, monday))
+            if goal is None:
+                if kept is not None:
+                    session.delete(kept)
+            elif kept is None:
+                session.add(WeeklyGoal(user_id=user_id, week_start=monday, goal=goal))
+            else:
+                kept.goal = goal
+
+
+def get_week_goals(user_id):
+    """Return {Monday: goal} for the weeks whose goal has been kept."""
+    ensure_tables()
+    with session_scope() as session:
+        rows = session.scalars(select(WeeklyGoal).where(WeeklyGoal.user_id == user_id))
+        return {row.week_start: row.goal for row in rows}
 
 
 def get_plan(user_id):
@@ -169,6 +194,62 @@ def save_plan(user_id, plan):
         else:
             row.data = plan
             row.created_at = utc_now()
+
+
+def get_completions(user_id):
+    """Return every exercise the user has ticked as done, oldest first."""
+    ensure_tables()
+    with session_scope() as session:
+        rows = session.scalars(
+            select(Completion).where(Completion.user_id == user_id)
+            .order_by(Completion.done_on, Completion.id)
+        )
+        return [{"name": row.exercise_name, "slot": row.slot, "date": row.done_on} for row in rows]
+
+
+def add_completions(user_id, day, slot, names):
+    """Tick exercises as done. Ticking one twice keeps a single row."""
+    ensure_tables()
+    try:
+        _insert_missing_completions(user_id, day, slot, names)
+    except IntegrityError:
+        # Another request inserted a row at the same moment; skip it this time.
+        _insert_missing_completions(user_id, day, slot, names)
+
+
+def _insert_missing_completions(user_id, day, slot, names):
+    with session_scope() as session:
+        existing = set(session.scalars(
+            select(Completion.exercise_name).where(
+                Completion.user_id == user_id, Completion.done_on == day, Completion.slot == slot
+            )
+        ))
+        for name in names:
+            if name not in existing:
+                session.add(Completion(user_id=user_id, done_on=day, slot=slot, exercise_name=name))
+
+
+def remove_completions(user_id, day, slot, names):
+    """Undo ticks.
+
+    "today" clears everything done on that date under any slot, because the Today
+    tab shows an exercise as done wherever it was ticked. A "Day N" slot clears
+    that plan day for the whole week containing the date.
+    """
+    ensure_tables()
+    query = delete(Completion).where(
+        Completion.user_id == user_id, Completion.exercise_name.in_(names)
+    )
+    if slot == "today":
+        query = query.where(Completion.done_on == day)
+    else:
+        monday = day - timedelta(days=day.weekday())
+        query = query.where(
+            Completion.slot == slot,
+            Completion.done_on.between(monday, monday + timedelta(days=6))
+        )
+    with session_scope() as session:
+        session.execute(query)
 
 
 if __name__ == "__main__":

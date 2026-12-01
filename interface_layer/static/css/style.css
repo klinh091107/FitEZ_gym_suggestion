@@ -33,6 +33,9 @@
 .choice-card.selected span{border-color:transparent;color:var(--accent);background:rgba(110,220,245,.13);}
 .select-pill span{font-size:11px;padding:9px 12px;}
 .select-pill.selected span{border-color:transparent;background:rgba(110,220,245,.15);color:var(--accent);}
+/* The one chosen goal is filled in, with a ring for keyboard focus. */
+#goal-options .select-pill.selected span{background:var(--accent);color:var(--accent-ink);font-weight:800;}
+#goal-options input:focus-visible+span{outline:2px solid #fff;outline-offset:2px;}
 .hint{font-size:11px;}
 .check-grid{gap:13px 12px;}
 .check-grid label,.bar-toggle{font-size:12px;}
@@ -219,7 +222,7 @@ body{padding:0!important;background:#050505!important;}
 .warmup-title{color:#e9bd7b}
 .cooldown-title{color:var(--accent)}
 .warmup-block p,.cooldown-block p{margin:5px 0;color:#c1c6cc;font-size:9px;line-height:1.5}
-@media(max-width:1120px){
+@media(max-width:1320px){
   .topbar{height:auto;min-height:86px;padding:15px 24px;flex-wrap:wrap}
   .main-nav{order:3;width:100%;justify-content:center;flex-wrap:wrap}
   .header-actions{margin-left:auto}
@@ -244,13 +247,13 @@ html,body{width:100%;min-height:100%;margin:0;padding:0;background:#050505}
 
 /* Beginner library bonus indicator. */
 .bonus-tag{display:inline-flex;align-items:center;padding:4px 7px;border-radius:999px;background:rgba(110,220,245,.12);color:#6EDCF5;font-size:9px;font-weight:800;letter-spacing:.3px;}
-.three-inputs .input-limit{display:block;margin-top:6px;color:#787e87;font-size:10px;font-weight:400;}
+.three-inputs .input-limit,.schedule-settings .input-limit{display:block;margin-top:6px;color:#787e87;font-size:10px;font-weight:400;}
 
 /* Larger text for the All Exercise list. */
-.catalog-group-heading h3{font-size:17px;}
-.catalog-group-heading span{font-size:12px;}
-.catalog-item-number{width:38px;height:38px;font-size:12px;}
-.catalog-item-main h3{font-size:15px;}
+.catalog-group-heading h3{font-size:16.5px;}
+.catalog-group-heading span{font-size:11.5px;}
+.catalog-item-number{width:38px;height:38px;font-size:11.5px;}
+.catalog-item-main h3{font-size:14.5px;}
 .catalog-item-main p{font-size:12px;}
 .catalog-item-tags span{font-size:10px;padding:5px 8px;}
 
@@ -261,7 +264,7 @@ html,body{width:100%;min-height:100%;margin:0;padding:0;background:#050505}
 
 .nav-tab,.logout-button,.brand{white-space:nowrap}
 /* Make room for the account controls on medium-width screens. */
-@media(min-width:1121px) and (max-width:1450px){.header-actions .profile-summary{display:none}.topbar{padding:0 24px;gap:14px}.main-nav{gap:2px}}
+@media(min-width:1321px) and (max-width:1560px){.header-actions .profile-summary{display:none}.topbar{padding:0 24px;gap:14px}.main-nav{gap:2px}}
 
 /* Login and register pages */
 .auth-shell{max-width:460px;margin:0 auto;min-height:0;padding:36px 32px}
@@ -286,3 +289,260 @@ html,body{width:100%;min-height:100%;margin:0;padding:0;background:#050505}
 .exercise-visual.has-image .visual-index{position:relative;z-index:1;padding:4px 6px;}
 .featured .exercise-visual.has-image{height:100%;min-height:220px;}
 @media(max-width:540px){.exercise-visual.has-image{height:130px;}.featured .exercise-visual.has-image{height:170px;min-height:170px;}}
+
+/* Done ticks and "Complete session". */
+.done-button{display:inline-flex;align-items:center;gap:8px;flex-shrink:0;border:1px solid #414141;border-radius:999px;background:transparent;color:#c1c6cc;padding:8px 13px;font-size:11px;font-weight:800;}
+.done-box{width:16px;height:16px;display:grid;place-items:center;border:1px solid #666d75;border-radius:5px;font-size:11px;font-weight:900;}
+.done-button[aria-pressed="true"]{border-color:transparent;background:rgba(110,220,245,.15);color:var(--accent);}
+.done-button[aria-pressed="true"] .done-box{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);}
+.done-button[aria-pressed="true"] .done-box:after{content:'✓';}
+.done-button:disabled,.complete-button:disabled{opacity:.6;cursor:default;}
+.exercise-content .done-button{margin-top:13px;align-self:flex-start;}
+.exercise-card.is-done{border-color:rgba(110,220,245,.45);}
+.day-exercise>div{flex:1;min-width:0;}
+.day-exercise .done-button{align-self:center;padding:6px 10px;font-size:10px;}
+.day-exercise.is-done strong{color:var(--accent);}
+.complete-button{border:0;border-radius:999px;background:var(--accent);color:var(--accent-ink);padding:11px 18px;font-size:12px;font-weight:900;}
+.new-plan-button{border:1px solid var(--accent);border-radius:999px;background:transparent;color:var(--accent);padding:11px 18px;font-size:12px;font-weight:900;}
+.new-plan-button:disabled{opacity:.6;cursor:default;}
+.complete-button.is-complete{background:rgba(110,220,245,.15);color:var(--accent);}
+.day-body .complete-button{width:100%;margin-top:12px;}
+.session-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:12px 0;color:#c1c6cc;font-size:12px;}
+
+/* Progression node colours: mastered, next, locked. */
+.status-legend{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px;}
+.status-legend span{padding:5px 10px;border-radius:999px;border:1px solid;font-size:10px;font-weight:800;}
+.status-mastered{--status:#7ee2a0;}
+.status-next{--status:#6EDCF5;}
+.status-locked{--status:#8d939b;}
+.status-legend span{color:var(--status);border-color:var(--status);}
+.progression-step.status-mastered,.progression-step.status-next,.progression-step.status-locked{border:2px solid var(--status);}
+.progression-step.status-mastered{background:rgba(126,226,160,.1);}
+.progression-step.status-next{background:rgba(110,220,245,.1);}
+.progression-step.status-locked{border-style:dashed;background:#181818;}
+.step-status{float:right;color:var(--status);font-size:10px;font-weight:800;}
+
+/* Next up and family progress, on the Progression tab */
+.progress-title{font-size:17px;margin:26px 0 12px;}
+.progress-title+.muted-copy{margin:-6px 0 12px;}
+.next-up-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}
+.next-up-card{display:flex;flex-direction:column;gap:7px;text-align:left;background:#1f1f1f;border:1px solid rgba(110,220,245,.35);border-radius:15px;padding:15px;color:#fff;}
+.next-up-card small{color:var(--accent);font-size:10px;font-weight:800;text-transform:uppercase;}
+.next-up-card strong{font-size:14px;}
+.next-up-card span{color:#9298a0;font-size:10px;}
+.family-list{display:grid;gap:8px;}
+.family-row{display:grid;grid-template-columns:150px minmax(0,1fr) 80px;align-items:center;gap:14px;background:#1f1f1f;border-radius:12px;padding:13px 15px;font-size:12px;}
+.family-row progress{appearance:none;width:100%;height:8px;border:0;border-radius:99px;overflow:hidden;background:#343434;}
+.family-row progress::-webkit-progress-bar{background:#343434;}
+.family-row progress::-webkit-progress-value{background:var(--accent);}
+.family-row progress::-moz-progress-bar{background:var(--accent);}
+.family-row span{text-align:right;color:#9298a0;font-size:11px;}
+@media(max-width:700px){.next-up-list{grid-template-columns:1fr;}.family-row{grid-template-columns:110px minmax(0,1fr) 70px;gap:9px;}}
+.progression-step{display:flex;flex-direction:column;align-items:flex-start;}
+.progression-step .step-status{position:absolute;top:14px;right:14px;}
+.progression-step .done-button{margin-top:auto;}
+.progression-step .step-level{margin-bottom:13px;}
+
+/* The intro banner is hidden on these tabs, so the heading needs its own gap below the top bar. */
+.intro-row.hidden+.workspace{padding-top:32px;}
+
+/* Larger text on the Profile tab form. */
+#tab-profile .muted-copy{font-size:12.2px;}
+#profile-form .section-title h3{font-size:17.2px;}
+#profile-form .section-title>span{font-size:12.2px;}
+#profile-form .section-title small{font-size:11.2px;}
+#profile-form .three-inputs label{font-size:13.2px;}
+#profile-form .three-inputs input{font-size:15.2px;padding:13px 12px;}
+#profile-form .three-inputs .input-limit,#profile-form .schedule-settings .input-limit{font-size:10.2px;}
+#profile-form .bmi-standard-label,#profile-form .bmi-standard-label select{font-size:13.2px;}
+#profile-form .bmi-preview{font-size:11.2px;}
+#profile-form .choice-card span{font-size:13.2px;padding:15px 7px;}
+#profile-form .select-pill span{font-size:12.2px;padding:10px 15px;}
+#profile-form .hint{font-size:11.2px;}
+#profile-form .check-grid label,#profile-form .bar-toggle,#profile-form .choose-all-equipment{font-size:13.2px;}
+#profile-form .fake-check{width:19px;height:19px;}
+#profile-form .range-label,#profile-form .range-label label,#profile-form .range-label output{font-size:13.2px;}
+#profile-form .stretch-toggle strong{font-size:12.2px;}
+#profile-form .stretch-toggle small{font-size:10.2px;}
+#profile-form .generate-button{font-size:14.2px;}
+#profile-form .privacy-note{font-size:10.2px;}
+#profile-form .save-status{font-size:12.2px;}
+@media(max-width:540px){
+  #profile-form .section-title h3{font-size:15.2px;}
+  #profile-form .three-inputs label{font-size:10.2px;}
+  #profile-form .three-inputs input{font-size:13.2px;padding:11px 8px;}
+  #profile-form .three-inputs .input-limit,#profile-form .schedule-settings .input-limit{font-size:8.2px;}
+  #profile-form .choice-card span{font-size:10.2px;padding:13px 3px;}
+  #profile-form .check-grid label{font-size:11.2px;}
+}
+
+/* Weekly plan tab: all text 1px larger. */
+#tab-schedule .results-heading h2{font-size:calc(clamp(29px,3vw,39px) + 1px);}
+#tab-schedule .results-heading .eyebrow,#tab-schedule .result-count{font-size:11px;}
+#tab-schedule .muted-copy{font-size:13px;}
+#tab-schedule .stretch-toggle strong{font-size:12px;}
+#tab-schedule .stretch-toggle small,#tab-schedule .plan-mobility-note{font-size:11px;}
+#tab-schedule .summary-number{font-size:22px;}
+#tab-schedule .schedule-summary>div span:last-child{font-size:11px;}
+#tab-schedule .day-header h3{font-size:14px;}
+#tab-schedule .day-header span{font-size:11px;}
+#tab-schedule .warmup-title,#tab-schedule .cooldown-title,#tab-schedule .warmup-block p,#tab-schedule .cooldown-block p{font-size:11px;}
+#tab-schedule .day-index{width:22px;height:22px;font-size:11px;}
+#tab-schedule .day-exercise strong{font-size:12px;}
+#tab-schedule .day-exercise small{font-size:12.3px;}
+#tab-schedule .day-exercise .done-button{font-size:11px;}
+#tab-schedule .done-box{font-size:12px;}
+#tab-schedule .day-warning{font-size:11px;}
+#tab-schedule .complete-button{font-size:13px;}
+#tab-schedule .empty-state h3{font-size:18px;}
+#tab-schedule .empty-state p{font-size:13px;}
+@media(max-width:700px){
+  #tab-schedule .results-heading h2{font-size:30px;}
+  #tab-schedule .plan-mobility-note{font-size:10px;}
+}
+@media(max-width:540px){
+  #tab-schedule .results-heading .eyebrow{font-size:11px;}
+  #tab-schedule .summary-number{font-size:19px;}
+}
+
+/* Quick routines and Progression tabs: all text 1px larger. */
+:is(#tab-quick-routines,#tab-progression) .results-heading h2{font-size:calc(clamp(29px,3vw,39px) + 1px);}
+:is(#tab-quick-routines,#tab-progression) .results-heading .eyebrow,:is(#tab-quick-routines,#tab-progression) .result-count{font-size:11px;}
+:is(#tab-quick-routines,#tab-progression) .muted-copy{font-size:13px;}
+:is(#tab-quick-routines,#tab-progression) .empty-state h3{font-size:18px;}
+:is(#tab-quick-routines,#tab-progression) .empty-state p{font-size:13px;}
+#tab-quick-routines .routine-tag{font-size:10px;}
+#tab-quick-routines .routine-duration{font-size:11px;}
+#tab-quick-routines .routine-card h3{font-size:19px;}
+#tab-quick-routines .routine-description{font-size:12.3px;}
+#tab-quick-routines .routine-meta span,#tab-quick-routines .routine-exercise-number{font-size:10px;}
+#tab-quick-routines .routine-exercise-heading strong{font-size:12px;}
+#tab-quick-routines .routine-exercise-heading span{font-size:11px;}
+#tab-quick-routines .routine-exercise-content>small{font-size:10.8px;}
+#tab-quick-routines .routine-exercise .exercise-details summary,#tab-quick-routines .routine-exercise .exercise-details ol{font-size:10px;}
+#tab-progression .progression-controls label,#tab-progression .progression-controls input{font-size:13px;}
+#tab-progression .discover-button{font-size:15px;}
+#tab-progression .progression-controls .control-help{font-size:11px;}
+#tab-progression .progression-note{font-size:12.5px;}
+#tab-progression .status-legend span{font-size:11.5px;}
+#tab-progression .step-number,#tab-progression .step-status{font-size:11px;}
+#tab-progression .progression-step h3{font-size:14px;}
+#tab-progression .progression-step p{font-size:11.3px;}
+#tab-progression .progression-step .step-level{font-size:10px;}
+#tab-progression .done-button,#tab-progression .done-box{font-size:12px;}
+#tab-progression .progress-title{font-size:17px;}
+#tab-progression .progress-title+.muted-copy{font-size:12px;}
+#tab-progression .next-up-card small{font-size:10px;}
+#tab-progression .next-up-card span{font-size:11.3px;}
+#tab-progression .next-up-card strong{font-size:14px;}
+#tab-progression .family-row{font-size:12px;}
+#tab-progression .family-row span{font-size:11px;}
+@media(max-width:700px){
+  :is(#tab-quick-routines,#tab-progression) .results-heading h2{font-size:30px;}
+}
+@media(max-width:540px){
+  :is(#tab-quick-routines,#tab-progression) .results-heading .eyebrow{font-size:11px;}
+  #tab-quick-routines .routine-card h3{font-size:17px;}
+}
+
+/* All Exercise list: faded detail line. */
+.catalog-item-main p{font-size:12.1px;}
+
+/* Today Exercise cards: faded detail line. */
+.exercise-desc{font-size:11.3px;}
+
+/* Tracker tab: weekly goal, session counts and this week's sessions. */
+.goal-card{margin-top:25px;background:#1e1e1e;border:1px solid var(--line);border-radius:14px;padding:12px 16px;}
+.goal-heading{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px 16px;margin-bottom:8px;}
+.goal-heading h3{margin:0;font-size:14.7px;}
+.goal-heading strong{color:#7ee2a0;font-size:13.7px;}
+.goal-card progress{display:block;appearance:none;width:100%;height:6px;border:0;border-radius:99px;overflow:hidden;background:#343434;}
+.goal-card progress::-webkit-progress-bar{background:#343434;}
+.goal-card progress::-webkit-progress-value{background:#4caf6a;border-radius:99px;}
+.goal-card progress::-moz-progress-bar{background:#4caf6a;border-radius:99px;}
+#week-session-list{align-items:start;}
+.session-source{margin:0 0 4px;color:var(--accent);font-size:10px;font-weight:800;}
+#tab-tracker .muted-copy{font-size:13px;}
+#tab-tracker .schedule-summary>div span:last-child{font-size:11px;}
+#tab-tracker .day-exercise strong{font-size:12px;}
+#tab-tracker .day-exercise small{font-size:11px;}
+.streak-card{display:flex;align-items:center;gap:28px;margin-top:25px;background:#1e1e1e;border:1px solid var(--line);border-radius:22px;padding:30px 34px;}
+.streak-flame{width:104px;height:125px;flex-shrink:0;filter:grayscale(1);opacity:.45;}
+.streak-card strong{font-size:44px;line-height:1.1;letter-spacing:-1.2px;font-weight:900;color:#9298a0;}
+.streak-card p{margin:9px 0 0;font-size:15px;line-height:1.5;color:#9298a0;}
+.streak-card.is-lit{background:rgba(255,150,0,.1);border-color:rgba(255,150,0,.4);}
+.streak-card.is-lit .streak-flame{filter:none;opacity:1;}
+.streak-card.is-lit strong{color:#ff9f1c;}
+.streak-card+.goal-card{margin-top:12px;}
+#tab-tracker .goal-card .muted-copy{font-size:12.7px;margin-top:7px;}
+/* Cartoon flame: bounces and flickers once the week is complete. */
+.flame-body,.flame-core{transform-box:fill-box;transform-origin:50% 100%;}
+.streak-card.is-lit .flame-body{animation:flame-bounce 1.4s ease-in-out infinite;}
+.streak-card.is-lit .flame-core{animation:flame-flicker .7s ease-in-out infinite alternate;}
+@keyframes flame-bounce{0%,100%{transform:scale(1,1) rotate(0)}30%{transform:scale(.95,1.06) rotate(-3deg)}65%{transform:scale(1.04,.95) rotate(3deg)}}
+@keyframes flame-flicker{to{transform:scale(1.07,.93)}}
+@media(prefers-reduced-motion:reduce){.streak-card.is-lit .flame-body,.streak-card.is-lit .flame-core{animation:none;}}
+@media(max-width:540px){.streak-card{gap:18px;padding:22px 18px;}.streak-flame{width:72px;height:86px;}.streak-card strong{font-size:28px;}.streak-card p{font-size:12px;}}
+.tracker-summary{grid-template-columns:repeat(2,1fr);}
+.rest-callout{margin:16px 0;padding:14px 18px;border:1px solid var(--accent);border-left-width:5px;border-radius:14px;background:var(--card);color:var(--text);font-size:16px;font-weight:600;line-height:1.5;}
+.rest-callout:empty{display:none;}
+
+/* Time breakdown card on Today Exercise and on each Weekly plan day. */
+.time-card{max-width:520px;margin:12px 0;padding:12px 14px;border-radius:14px;background:#1b1e22;border:1px solid var(--line)}
+.time-card header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.time-card h3{margin:0;font-size:13px}
+.time-pill{padding:3px 8px;border-radius:999px;background:#24342a;color:#5fc46c;font-size:10px;white-space:nowrap}
+.time-total{margin:8px 0;color:var(--muted);font-size:11px}
+.time-total strong{color:var(--text);font-size:18px}
+.time-bar{display:flex;gap:3px;height:7px;overflow:hidden;border-radius:999px}
+.time-bar span{flex-basis:0;min-width:4px}
+.time-warmup{--part:#7fcadd}.time-exercise{--part:#79b28c}.time-rest{--part:#dfb76a}.time-cooldown{--part:#a28cd6}
+.time-bar span{background:var(--part)}
+.time-legend{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:8px 0 0;padding:0;list-style:none}
+.time-legend li{position:relative;padding-left:15px}
+.time-legend li::before{content:"";position:absolute;left:0;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:var(--part)}
+.time-legend small{display:block;color:var(--muted);font-size:10px}
+.time-legend strong{font-size:12px}
+.time-note{margin:10px 0 0;padding-top:9px;border-top:1px solid var(--line);color:var(--muted);font-size:10px;line-height:1.5}
+.day-card .time-card{margin:0 0 10px;padding:10px 12px}
+
+/* Muscle groups trained, on the Weekly plan: one block for the week and one per day. */
+.muscle-groups{margin:10px 0;}
+.muscle-groups p{margin:0 0 6px;color:var(--muted);font-size:11px;font-weight:600;}
+.muscle-groups div{display:flex;flex-wrap:wrap;gap:6px;}
+.muscle-groups span{text-transform:capitalize;padding:3px 9px;border-radius:999px;background:#24342a;color:#5fc46c;font-size:11px;}
+#week-muscle-groups .muscle-groups{margin:14px 0 0;}
+
+/* Today Plan: full-width time card with one-row legend, larger warm-up and cool-down. */
+#today-time .time-card{max-width:none;padding:18px 20px}
+#today-time .time-card h3{font-size:14px}
+#today-time .time-pill{font-size:10px;padding:5px 11px}
+#today-time .time-bar{height:10px}
+#today-time .time-legend{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:12px}
+#today-time .time-legend small{font-size:10px}
+#today-time .time-legend strong{font-size:13px}
+#today-time .time-note{font-size:10px}
+#today-warm-up .warmup-block,#today-cool-down .cooldown-block{margin:14px 0;padding:18px 20px;border-radius:16px}
+#today-warm-up .warmup-title,#today-cool-down .cooldown-title{font-size:12px;margin-bottom:10px}
+#today-warm-up .warmup-block p,#today-cool-down .cooldown-block p{font-size:11px;margin:8px 0}
+@media(max-width:700px){#today-time .time-legend{grid-template-columns:1fr 1fr}}
+
+/* Weekly plan: one tab per day, single card shown. */
+#schedule-list{grid-template-columns:1fr;}
+#schedule-list .day-tabs{padding:4px 0 6px;}
+
+/* Weekly plan: full-width time card with a one-row legend, and more compact exercise rows. */
+#tab-schedule .day-card .time-card{max-width:none;width:100%}
+#tab-schedule .day-card .time-legend{grid-template-columns:repeat(4,minmax(0,1fr))}
+#tab-schedule .day-exercise{gap:7px;padding:5px 0}
+#tab-schedule .day-index{width:20px;height:20px;font-size:12px}
+#tab-schedule .day-exercise strong{font-size:13px}
+#tab-schedule .day-exercise small{font-size:12px;margin-top:2px}
+#tab-schedule .day-exercise .done-button{font-size:12px;padding:4px 8px}
+#tab-schedule .done-box{font-size:12px}
+@media(max-width:700px){#tab-schedule .day-card .time-legend{grid-template-columns:1fr 1fr}}
+
+/* Session bar sits under the cool-down: status left, both buttons side by side, 1.5x size. */
+#today-session-bar{justify-content:flex-start;gap:18px;margin:20px 0 8px;font-size:18px;}
+#today-session-bar #today-session-status{margin-right:auto;}
+#today-session-bar .complete-button,#today-session-bar .new-plan-button{padding:13px 20px;font-size:13.5px;}

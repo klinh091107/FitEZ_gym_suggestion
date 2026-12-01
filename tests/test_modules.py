@@ -15,7 +15,8 @@ os.environ.setdefault("SECRET_KEY", "test-only-secret")
 from dsa_core_layer.structures.max_heap import get_top_k
 from dsa_core_layer.exercise_ranker import passes_filters, rank_exercises, score_exercise
 from dsa_core_layer.progression_graph import build_graph, has_cycle, shortest_path
-from dsa_core_layer.scheduler import solve_daily_knapsack, pick_warm_ups, fit_to_time, session_minutes
+from dsa_core_layer.training_time import add_training_time
+from dsa_core_layer.scheduler import solve_bitmask_dp, solve_daily_hybrid, pick_support_moves, fit_to_time, sum_minutes
 from data_layer.data_loader import load_data
 from application_logic_layer.profile_parser import parse_profile, compute_bmi
 from application_logic_layer.recommender import recommend, public_exercise
@@ -33,6 +34,66 @@ except ModuleNotFoundError:
 
 DATA_PATH = os.path.join(ROOT, "data_layer", "data", "raw", "exercises.csv")
 BEGINNER_PATH = os.path.join(ROOT, "data_layer", "data", "beginner_exercises.json")
+
+class BestStateTests(unittest.TestCase):
+    """How the scheduler chooses between DP states: score first, then muscle groups."""
+
+    def item(self, score, units, group):
+        return {"score": score, "units": units, "bit": 1 << group}
+
+    def solve(self, items, budget):
+        chosen, score, met = solve_bitmask_dp(items, budget, 3, 6)
+        groups = {items[index]["bit"] for index in chosen}
+        return chosen, score, len(groups), met
+
+    def test_equal_score_picks_more_groups(self):
+        # Two ways to score 12: items 0-2 (3 groups) or items 3-6 (4 groups).
+        three = [self.item(4, 4, group) for group in (0, 1, 2)]
+        four = [self.item(3, 3, group) for group in (0, 1, 2, 3)]
+        for items in (three + four, four + three):
+            _, score, groups, met = self.solve(items, 12)
+            self.assertEqual((score, groups, met), (12, 4, True))
+
+    def test_higher_score_beats_more_groups(self):
+        three = [self.item(5, 4, group) for group in (0, 1, 2)]  # score 15
+        four = [self.item(3, 3, group) for group in (0, 1, 2, 3)]  # score 12
+        _, score, groups, met = self.solve(three + four, 12)
+        self.assertEqual((score, groups, met), (15, 3, True))
+
+    def test_min_groups_beats_a_higher_score(self):
+        one = [self.item(10, 4, 0) for _ in range(3)]  # score 30, only 1 group
+        others = [self.item(2, 4, group) for group in (1, 2)]
+        _, score, groups, met = self.solve(one + others, 12)
+        # Only one strong move fits beside the two needed for three groups.
+        self.assertEqual((score, groups, met), (14, 3, True))
+
+    def test_fallback_when_min_groups_is_impossible(self):
+        items = [self.item(5, 4, 0), self.item(5, 4, 0), self.item(2, 4, 1)]
+        chosen, score, groups, met = self.solve(items, 8)
+        # The fallback covers the most groups first, so a short day is not one group only.
+        self.assertEqual((sorted(chosen), score, groups, met), ([0, 2], 7, 2, False))
+
+    def test_matches_exhaustive_search(self):
+        random.seed(4)
+        for _ in range(200):
+            items = [self.item(random.randint(1, 4), random.randint(1, 5), random.randrange(6))
+                     for _ in range(random.randint(0, 9))]
+            budget = random.randint(0, 18)
+            best = None
+            # Reference: check every subset by counting in binary.
+            for subset in range(1 << len(items)):
+                picked = [item for index, item in enumerate(items) if subset >> index & 1]
+                if sum(item["units"] for item in picked) > budget:
+                    continue
+                groups = len({item["bit"] for item in picked})
+                key = (sum(item["score"] for item in picked), groups)
+                if groups >= 3 and (best is None or key > best):
+                    best = key
+            _, score, groups, met = self.solve(items, budget)
+            self.assertEqual(met, best is not None)
+            if best is not None:
+                self.assertEqual((score, groups), best)
+
 
 def select_top_by_linear_scan(items, count):
     """Simple test reference: repeatedly scan for the highest-priority item."""
@@ -99,10 +160,20 @@ class SchedulerTests(unittest.TestCase):
             {"score": 1, "units": 1, "bit": 2},
             {"score": 1, "units": 1, "bit": 4}
         ]
-        chosen, score, groups_ok = solve_daily_knapsack(pool, 10, 3)
+        chosen, score, groups_ok = solve_bitmask_dp(pool, 10, 3)
         self.assertEqual(chosen, [0, 1, 3, 4])
         self.assertEqual(score, 21)
         self.assertTrue(groups_ok)
+
+    def test_hybrid_matches_bitmask_score(self):
+        random.seed(21)
+        for _ in range(300):
+            pool = [{"score": random.randint(1, 12), "units": random.randint(1, 5),
+                     "bit": 1 << random.randint(0, 4)} for _ in range(random.randint(0, 12))]
+            budget = random.randint(2, 12)
+            _, hybrid_score, hybrid_ok = solve_daily_hybrid(pool, budget, 3)
+            _, exact_score, exact_ok = solve_bitmask_dp(pool, budget, 3)
+            self.assertEqual((hybrid_ok, hybrid_score), (exact_ok, exact_score))
 
     def test_budget_and_group_coverage_against_bruteforce(self):
         random.seed(14)
@@ -113,9 +184,9 @@ class SchedulerTests(unittest.TestCase):
             pool = []
             for index in range(size):
                 pool.append({"score": random.randint(1, 12), "units": random.randint(1, 5), "bit": 1 << random.randint(0, 4)})
-            chosen, score, groups_ok = solve_daily_knapsack(pool, budget, minimum)
+            chosen, score, groups_ok = solve_bitmask_dp(pool, budget, minimum)
             best_valid = None
-            best_any = None
+            best_any = None  # (number of groups, score): the fallback when the minimum is missed
             for mask in range(1 << size):
                 used_time = 0
                 total_score = 0
@@ -126,17 +197,17 @@ class SchedulerTests(unittest.TestCase):
                         total_score += pool[index]["score"]
                         groups |= pool[index]["bit"]
                 if used_time <= budget:
-                    if best_any is None or total_score > best_any:
-                        best_any = total_score
                     bits = 0
                     current = groups
                     while current:
                         bits += current & 1
                         current >>= 1
+                    if best_any is None or (bits, total_score) > best_any:
+                        best_any = (bits, total_score)
                     if bits >= minimum and (best_valid is None or total_score > best_valid):
                         best_valid = total_score
             expected_ok = best_valid is not None
-            expected_score = best_valid if expected_ok else best_any
+            expected_score = best_valid if expected_ok else best_any[1]
             self.assertEqual(groups_ok, expected_ok)
             self.assertEqual(score, expected_score)
             actual_time = 0
@@ -144,20 +215,53 @@ class SchedulerTests(unittest.TestCase):
                 actual_time += pool[index]["units"]
             self.assertLessEqual(actual_time, budget)
 
-class SessionTimeTests(unittest.TestCase):
-    def test_weight_training_counts_three_sets_with_rest(self):
+class TrainingTimeTests(unittest.TestCase):
+    def check(self, name, goal, set_min, rest, total):
+        exercise = add_training_time(DATASET["by_name"][name], goal)
+        self.assertEqual(
+            (exercise["duration_min"], exercise["rest_between_sets_min"], exercise["time_min"]),
+            (set_min, rest, total)
+        )
+        # Three sets have only two rests: none after the final set.
+        self.assertEqual(exercise["execution_min"], 3 * set_min)
+        self.assertEqual(exercise["rest_min"], 2 * rest)
+
+    def test_compound_exercise_with_multiple_sets(self):
+        self.check("Barbell Deadlift", "build_muscle", 1, 2, 7)
+
+    def test_unilateral_exercise_counts_both_sides_in_one_set(self):
+        self.check("One-Arm Dumbbell Row", "build_muscle", 1.75, 2, 9.25)
+
+    def test_heavy_strength_exercise(self):
+        self.check("Barbell Deadlift", "get_stronger", 1, 4, 11)
+
+    def test_hypertrophy_isolation_exercise(self):
+        self.check("Barbell Curl", "build_muscle", 0.75, 1.5, 5.25)
+
+    def test_muscular_endurance_exercise(self):
+        self.check("Barbell Curl", "endurance", 0.75, 0.5, 3.25)
+
+    def test_other_activities_are_one_block_without_rest(self):
+        raw = DATASET["cool_down_pool"][0]
+        exercise = add_training_time(raw, "get_stronger")
+        self.assertEqual((exercise["sets"], exercise["rest_min"]), (1, 0))
+        self.assertEqual(exercise["time_min"], raw["duration_min"])
+
+    def test_loader_keeps_the_time_of_one_set(self):
         for exercise in DATASET["all_rows"]:
             if exercise["activity_type"] == "WeightTraining":
-                # 3 sets of 1 minute and 2 rests of 1 minute.
-                self.assertEqual(exercise["duration_min"], 5)
+                self.assertTrue(0.75 <= exercise["duration_min"] <= 2, exercise["name"])
+            # The scheduler counts in quarter minutes.
+            self.assertEqual(exercise["duration_min"] * 4 % 1, 0, exercise["name"])
 
-    def test_rest_is_counted_only_between_exercises(self):
-        ranked = [(1, {"duration_min": 5}) for _ in range(4)]
-        self.assertEqual(len(fit_to_time(ranked, 5, 4)), 1)
-        self.assertEqual(len(fit_to_time(ranked, 11, 4)), 1)
-        self.assertEqual(len(fit_to_time(ranked, 12, 4)), 2)
-        self.assertEqual(session_minutes([item for _, item in ranked]), 26)
-        self.assertEqual(session_minutes([]), 0)
+
+class SessionTimeTests(unittest.TestCase):
+    def test_no_rest_is_added_between_or_after_exercises(self):
+        ranked = [(1, {"time_min": 5.25}) for _ in range(4)]
+        self.assertEqual(len(fit_to_time(ranked, 15.75, 5)), 3)
+        self.assertEqual(len(fit_to_time(ranked, 15.5, 5)), 2)
+        self.assertEqual(sum_minutes([item for _, item in ranked]), 21)
+        self.assertEqual(sum_minutes([]), 0)
 
 class DataAndRankerTests(unittest.TestCase):
     def test_data_counts_and_edges(self):
@@ -261,6 +365,7 @@ class ParserTests(unittest.TestCase):
         item = dict(base); item["level"] = "rookie"; invalid_payloads.append(item)
         item = dict(base); item["goals"] = []; invalid_payloads.append(item)
         item = dict(base); item["goals"] = ["unknown"]; invalid_payloads.append(item)
+        item = dict(base); item["goals"] = ["build_muscle", "endurance"]; invalid_payloads.append(item)
         item = dict(base); item["equipment"] = "dumbbell"; invalid_payloads.append(item)
         item = dict(base); item["session_min"] = 4; invalid_payloads.append(item)
         item = dict(base); item["session_min"] = 30.5; invalid_payloads.append(item)
@@ -281,34 +386,65 @@ class RecommenderTests(unittest.TestCase):
         self.assertEqual(len(result["schedule"]), 3)
         self.assertEqual(result["profile"]["bmi_class"], "Overweight")
         for day in result["schedule"]:
-            self.assertLessEqual(day["main_minutes"], 45)
+            self.assertLessEqual(day["total_minutes"], 45)
             self.assertEqual(len(day["warm_up"]), 3)
-            self.assertEqual(len(day["cool_down"]), 1)
+            self.assertEqual(len(day["cool_down"]), 3)
 
-    def test_suggestions_fit_the_available_minutes(self):
-        for minutes in (5, 10, 15, 20, 45, 120):
-            payload = ParserTests().valid_payload()
-            payload["session_min"] = minutes
-            payload["include_hip_mobility"] = minutes > 10
-            result = recommend(payload, DATASET)
-            self.assertTrue(result["top_k"])
-            for picks in [result["top_k"]] + list(result["by_group"].values()):
-                self.assertLessEqual(session_minutes(picks), minutes)
-            today_hip = [item for item in result["top_k"] if item["group"] == "hip_mobility"]
-            self.assertEqual(len(today_hip), 2 if minutes > 10 else 0)
-            self.assertLessEqual(len(result["top_k"]) - len(today_hip), 5)
-            for day in result["schedule"]:
-                self.assertTrue(day["exercises"])
-                hip_minutes = sum(item["duration_min"] for item in day["hip_mobility"])
-                sessions = day["exercises"] + day["hip_mobility"]
-                self.assertEqual(day["rest_minutes"], 2 * (len(sessions) - 1))
-                self.assertEqual(day["total_minutes"],
-                                 day["main_minutes"] + hip_minutes + day["rest_minutes"])
-                self.assertLessEqual(day["total_minutes"], minutes)
-                # Support moves are suggested separately, even on very short days.
-                self.assertEqual(len(day["warm_up"]), 3)
-                self.assertEqual(len(day["cool_down"]), 1)
-                self.assertEqual(len(day["hip_mobility"]), 2 if minutes > 10 else 0)
+    def test_new_plan_avoids_groups_of_done_today_exercises(self):
+        from datetime import date
+        from application_logic_layer.recommender import last_today_groups
+        payload = {"height_cm": 165, "weight_kg": 65, "age": 22, "level": "beginner",
+                   "goals": ["lose_weight"], "equipment": ["dumbbell", "machine"],
+                   "focus_muscles": [], "session_min": 45, "sessions_per_day": 1,
+                   "days_per_week": 3, "has_pullup_bar": False, "include_stretch": True}
+        first = recommend(payload, DATASET)["top_k"]
+        done = [{"name": first[0]["name"], "slot": "today", "date": date(2026, 1, 1)}]
+        groups = last_today_groups(done, DATASET["by_name"])
+        self.assertEqual(groups, {first[0]["group"]} - {"Cardio"})
+        second = recommend(payload, DATASET, groups)["top_k"]
+        self.assertNotEqual([e["name"] for e in first], [e["name"] for e in second])
+        self.assertEqual(last_today_groups([], DATASET["by_name"]), set())
+
+    def check_totals(self, times, exercises, warm_up, cool_down, minutes):
+        self.assertEqual(times["warm_up_minutes"], sum(i["duration_min"] for i in warm_up))
+        self.assertEqual(times["cool_down_minutes"], sum(i["duration_min"] for i in cool_down))
+        self.assertEqual(times["execution_minutes"],
+                         sum(i["duration_min"] * i["sets"] for i in exercises))
+        self.assertEqual(times["rest_minutes"],
+                         sum(i["rest_between_sets_min"] * (i["sets"] - 1) for i in exercises))
+        self.assertEqual(times["total_minutes"],
+                         times["warm_up_minutes"] + times["execution_minutes"]
+                         + times["rest_minutes"] + times["cool_down_minutes"])
+        self.assertLessEqual(times["total_minutes"], minutes)
+
+    def test_plans_fit_the_available_minutes_for_every_goal(self):
+        for goal in ("get_stronger", "build_muscle", "endurance", "lose_weight"):
+            for minutes in (5, 10, 15, 20, 45, 120):
+                payload = ParserTests().valid_payload()
+                payload["goals"] = [goal]
+                payload["session_min"] = minutes
+                payload["include_hip_mobility"] = minutes > 10
+                result = recommend(payload, DATASET)
+                today = result["today"]
+                self.check_totals(today, result["top_k"], today["warm_up"],
+                                  today["cool_down"], minutes)
+                for picks in result["by_group"].values():
+                    self.assertLessEqual(sum_minutes(picks), minutes)
+                for day in result["schedule"]:
+                    self.check_totals(day, day["exercises"] + day["hip_mobility"],
+                                      day["warm_up"], day["cool_down"], minutes)
+                    # Hip Mobility never takes more than a fifth of the day.
+                    hip_minutes = sum(item["time_min"] for item in day["hip_mobility"])
+                    self.assertLessEqual(hip_minutes, minutes * 0.2)
+                    if minutes <= 10:
+                        self.assertEqual(day["hip_mobility"], [])
+                hip_days = [day for day in result["schedule"] if day["hip_mobility"]]
+                if minutes > 10:
+                    self.assertIn(len(hip_days), (1, 2))
+                    if minutes >= 45:
+                        self.assertTrue(day["exercises"])
+                        self.assertEqual(len(day["warm_up"]), 3)
+                        self.assertEqual(len(day["cool_down"]), 3)
 
     def test_hip_mobility_is_optional_and_comes_from_its_group(self):
         payload = ParserTests().valid_payload()
@@ -318,13 +454,38 @@ class RecommenderTests(unittest.TestCase):
         used_names = []
         for day in result["schedule"]:
             self.assertEqual(day["day"], "Day " + str(result["schedule"].index(day) + 1))
-            self.assertEqual(len(day["hip_mobility"]), 2)
+            self.assertIn(len(day["hip_mobility"]), (0, 2))
             for exercise in day["hip_mobility"]:
                 self.assertEqual(exercise["group"], "hip_mobility")
                 used_names.append(exercise["name"])
             self.assertEqual(day["warm_up"], [])
             self.assertEqual(day["cool_down"], [])
         self.assertEqual(len(used_names), len(set(used_names)))
+        # Hip Mobility is trained on 1-2 days of the week, not every day.
+        self.assertIn(sum(1 for day in result["schedule"] if day["hip_mobility"]), (1, 2))
+
+    def test_short_sessions_over_many_days_rotate_muscle_groups(self):
+        payload = ParserTests().valid_payload()
+        payload["session_min"] = 20
+        payload["days_per_week"] = 6
+        for hip in (False, True):
+            payload["include_hip_mobility"] = hip
+            week = recommend(payload, DATASET)["schedule"]
+            week_groups = set()
+            for day in week:
+                groups = {item["group"] for item in day["exercises"]}
+                week_groups |= groups
+                # Two moves fit in a 20 minute day, so they must not share one group.
+                if len(day["exercises"]) > 1:
+                    self.assertGreater(len(groups), 1)
+            hip_days = sum(1 for day in week if day["hip_mobility"])
+            self.assertEqual(hip_days, 2 if hip else 0)
+            # No single group fills the week.
+            self.assertGreaterEqual(len(week_groups), 4)
+            if hip:
+                for day in week:
+                    hip_minutes = sum(item["time_min"] for item in day["hip_mobility"])
+                    self.assertLessEqual(hip_minutes, 20 * 0.2)
 
     def test_hip_mobility_is_not_added_when_not_selected(self):
         payload = ParserTests().valid_payload()
@@ -358,10 +519,11 @@ class RecommenderTests(unittest.TestCase):
         result = recommend(payload, DATASET)
         for day in result["schedule"]:
             self.assertEqual(len(day["warm_up"]), 3)
-            self.assertEqual(len(day["cool_down"]), 1)
+            self.assertEqual(len(day["cool_down"]), 3)
             for exercise in day["warm_up"]:
                 self.assertEqual(exercise["role"], "warm up")
-            self.assertEqual(day["cool_down"][0]["role"], "cool down")
+            for exercise in day["cool_down"]:
+                self.assertEqual(exercise["role"], "cool down")
 
     def test_warm_ups_favour_the_most_trained_group(self):
         def move(name, group):
@@ -371,13 +533,13 @@ class RecommenderTests(unittest.TestCase):
         pool = [move("chest 1", "Chest"), move("back 1", "Back"),
                 move("back 2", "Back"), move("core 1", "Core")]
         used = set()
-        names = [item["name"] for item in pick_warm_ups(main, pool, used)]
+        names = [item["name"] for item in pick_support_moves(main, pool, used, 3)]
         self.assertEqual(names, ["back 1", "chest 1", "back 2"])
         # A matching move is reused before an unrelated one is chosen.
-        again = [item["name"] for item in pick_warm_ups(main, pool, used)]
+        again = [item["name"] for item in pick_support_moves(main, pool, used, 3)]
         self.assertEqual(again, names)
 
-    def test_stretch_toggle_does_not_change_main_selection(self):
+    def test_turning_stretching_off_frees_time_for_main_exercises(self):
         payload = {"height_cm": 165, "weight_kg": 65, "age": 22, "level": "beginner",
                    "goals": ["build_muscle"], "equipment": ["dumbbell", "machine"],
                    "focus_muscles": [], "session_min": 45, "sessions_per_day": 1,
@@ -386,8 +548,8 @@ class RecommenderTests(unittest.TestCase):
         payload["include_stretch"] = False
         without_stretch = recommend(payload, DATASET)
         for first, second in zip(with_stretch["schedule"], without_stretch["schedule"]):
-            self.assertEqual([item["id"] for item in first["exercises"]],
-                             [item["id"] for item in second["exercises"]])
+            self.assertGreaterEqual(second["execution_minutes"] + second["rest_minutes"],
+                                    first["execution_minutes"] + first["rest_minutes"])
             self.assertEqual(second["warm_up"], [])
             self.assertEqual(second["cool_down"], [])
 

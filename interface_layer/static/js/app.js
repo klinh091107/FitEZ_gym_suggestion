@@ -13,6 +13,9 @@ let catalogLoaded = false;
 let catalogRequest = false;
 let routinesLoaded = false;
 let routinesRequest = false;
+// Progress summary from the server; null until it has loaded.
+let progress = null;
+let progressSaving = false;
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
@@ -46,10 +49,13 @@ function collectProfile() {
   };
 }
 
+// Empty for users. "/admin" in User Preview, where nothing is saved to the database.
+const API_BASE = $("meta[name='api-base']")?.content || "";
+
 // All API calls go through here: it adds the CSRF token and handles expired logins.
 async function apiFetch(url, options = {}) {
   const headers = { ...options.headers, "X-CSRF-Token": $("meta[name='csrf-token']").content };
-  const response = await fetch(url, { ...options, headers });
+  const response = await fetch(API_BASE + url, { ...options, headers });
   if (response.status === 401 || response.status === 403) {
     window.location.assign("/login");
     throw new Error("Please log in again.");
@@ -60,7 +66,7 @@ async function apiFetch(url, options = {}) {
 // Save the profile to the user's account. Returns true on success.
 async function saveProfile(profile) {
   try {
-    const response = await apiFetch("/api/profile", {
+    const response = await apiFetch(`/api/profile?date=${localDate()}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(profile)
@@ -92,7 +98,8 @@ function fillForm(profile) {
   const radio = $(`input[name="level"][value="${level}"]`);
   if (radio) radio.checked = true;
 
-  setCheckedValues("goals", profile.goals ?? ["lose_weight"]);
+  // One goal only. Profiles saved earlier may list several, so show the first.
+  setCheckedValues("goals", (profile.goals ?? ["lose_weight"]).slice(0, 1));
   setCheckedValues("equipment", profile.equipment ?? ["dumbbell", "machine"]);
   setCheckedValues("focus_muscles", profile.focus_muscles ?? []);
 
@@ -191,8 +198,6 @@ function updateHipMobilityOption() {
 
 function setLoading(loading) {
   $("#loading-state").classList.toggle("hidden", !loading);
-  $("#discover-button").disabled = loading;
-  $("#discover-button").classList.toggle("is-loading", loading);
 }
 
 function showError(message) {
@@ -254,11 +259,13 @@ function clearResults() {
   latestResult = null;
   activeGroup = "All";
   $("#recommendation-count").textContent = "TOP PICKS";
-  $("#recommendation-grid").innerHTML = `<div class="empty-state"><span class="empty-icon">✳</span><h3>Your exercises will appear here</h3><p>Press Discover to find exercises matched to your profile.</p></div>`;
+  $("#recommendation-grid").innerHTML = `<div class="empty-state"><span class="empty-icon">✳</span><h3>Your exercises will appear here</h3><p>Exercises matched to your profile will show here.</p></div>`;
   $("#schedule-days").textContent = "—";
   $("#schedule-exercises").textContent = "—";
   $("#schedule-minutes").textContent = "—";
-  $("#schedule-list").innerHTML = `<div class="empty-state"><span class="empty-icon">▦</span><h3>Your training plan is waiting</h3><p>Press Discover to generate your training days.</p></div>`;
+  $("#week-muscle-groups").innerHTML = "";
+  $("#schedule-list").innerHTML = `<div class="empty-state"><span class="empty-icon">▦</span><h3>Your training plan is waiting</h3><p>Your training days will show here.</p></div>`;
+  $("#today-session-bar").classList.add("hidden");
   renderGroupFilters();
 }
 
@@ -269,23 +276,30 @@ async function saveProfileForm(event) {
   if (!form.reportValidity()) return;
 
   const profile = collectProfile();
-  if (!profile.goals.length) {
-    showError("Please select at least one training goal.");
+  if (profile.goals.length !== 1) {
+    showError("Please select a training goal.");
+    return;
+  }
+  if (profile.focus_muscles.length >= $$('input[name="focus_muscles"]').length) {
+    showError("Focus muscles cannot include every group. Leave some out, or select none.");
     return;
   }
   if (!(await saveProfile(profile))) return;
 
   clearResults();
+  loadProgress();
   updateHeaderSummary(savedProfile);
   $("#profile-save-status").classList.remove("hidden");
   switchTab("today-exercise");
+  // Saving a profile builds today's picks and the weekly plan straight away.
+  await generatePlan();
 }
 
 async function generatePlan() {
   hideError();
   if (!savedProfile) {
     switchTab("profile");
-    showError("Please complete and save your profile before discovering exercises.");
+    showError("Please complete and save your profile to get your exercises.");
     return;
   }
 
@@ -302,11 +316,17 @@ async function generatePlan() {
     renderRecommendations();
     renderSchedule();
     updateHeaderSummary(data.profile);
+    announcePlan();
   } catch (error) {
-    showError(error.message || "Something went wrong.");
+    showError(`${error.message || "Something went wrong."} Reload the page to try again.`);
   } finally {
     setLoading(false);
   }
+}
+
+// Admin User Preview listens for these two events to show its comparison tables.
+function announcePlan() {
+  document.dispatchEvent(new CustomEvent("plan-ready"));
 }
 
 // The picture of the exercise's primary muscle. Without one, the card keeps its group colour.
@@ -320,15 +340,223 @@ function exerciseVisual(exercise, index, groupLabel) {
   return `<div class="exercise-visual group-${escapeHtml(exercise.group)}">${number}<span class="visual-group">${escapeHtml(groupLabel)}</span></div>`;
 }
 
-// Muscle training durations cover all sets, so say how many there are.
-function setsLabel(exercise) {
-  return exercise.activity_type === "WeightTraining" ? " · 3 sets" : "";
+// "3 sets × 0.75 min + 2 rests × 1.5 min = 5.25 min". No rest follows the last set.
+function timeLabel(exercise) {
+  if (!(exercise.sets > 1)) return `${exercise.time_min} min`;
+  const rests = exercise.sets - 1;
+  return `${exercise.sets} sets × ${exercise.duration_min} min + ${rests} rests × ${exercise.rest_between_sets_min} min = ${exercise.time_min} min`;
 }
 
-// Plans saved before rest time was counted have no rest value.
 function restNote() {
-  const rest = latestResult.rest_between_exercises_min;
-  return rest ? `Muscle training: 3 sets with 1 min rest between sets. Rest ${rest} min between exercises.` : "";
+  return "Rest between sets follows your training goal. No rest is counted after the last set of an exercise.";
+}
+
+// Warm-up or cool-down list. kind is "warmup" or "cooldown".
+function supportBlock(kind, title, exercises) {
+  if (!exercises.length) return "";
+  const rows = exercises.map((exercise) => `<p>${escapeHtml(exercise.name)} · ${exercise.time_min} min</p>`).join("");
+  return `<div class="${kind}-block"><div class="${kind}-title">✦ ${title}</div>${rows}</div>`;
+}
+
+// Total session time split into its four parts. The bar widths follow the minutes.
+function timeCard(times, note = "") {
+  const parts = [
+    ["warmup", "Warm-up", times.warm_up_minutes],
+    ["exercise", "Exercise", times.execution_minutes],
+    ["rest", "Rest", times.rest_minutes],
+    ["cooldown", "Cool-down", times.cool_down_minutes]
+  ];
+  const bar = parts.filter(([, , minutes]) => minutes > 0)
+    .map(([kind, , minutes]) => `<span class="time-${kind}" style="flex-grow:${minutes}"></span>`).join("");
+  const legend = parts
+    .map(([kind, label, minutes]) => `<li class="time-${kind}"><small>${label}</small><strong>${minutes} min</strong></li>`).join("");
+  return `<section class="time-card">
+    <header><h3>Estimated workout time</h3><span class="time-pill">${times.total_minutes} min</span></header>
+    <p class="time-total"><strong>${times.total_minutes}</strong> minutes</p>
+    <div class="time-bar" aria-hidden="true">${bar}</div>
+    <ul class="time-legend">${legend}</ul>
+    ${note ? `<p class="time-note"><span aria-hidden="true">ⓘ</span> ${note}</p>` : ""}
+  </section>`;
+}
+
+function doneButton(slot, name, label = "Done") {
+  return `<button class="done-button" type="button" data-slot="${escapeHtml(slot)}" data-name="${escapeHtml(name)}" aria-pressed="false" aria-label="Done: ${escapeHtml(name)}" disabled><span class="done-box"></span>${label}</button>`;
+}
+
+function localDate() {
+  const now = new Date();
+  const pad = (value) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+// Today shows what was done today anywhere; a plan day shows its ticks for this week.
+function isDone(slot, name) {
+  return progress.completions.some((item) => item.name === name
+    && (slot === "today" ? item.date === progress.today : item.slot === slot));
+}
+
+// The exercises that "Complete session" ticks for a slot.
+function sessionNames(slot) {
+  if (!latestResult) return [];
+  if (slot === "today") return latestResult.top_k.map((exercise) => exercise.name);
+  const day = latestResult.schedule.find((entry) => entry.day === slot);
+  return day ? [...day.exercises, ...day.hip_mobility].map((exercise) => exercise.name) : [];
+}
+
+// Update ticks in place, so open "How to perform" sections stay open.
+function syncProgress() {
+  $$(".done-button").forEach((button) => {
+    const done = progress !== null && isDone(button.dataset.slot, button.dataset.name);
+    button.disabled = progress === null || progressSaving;
+    button.setAttribute("aria-pressed", String(done));
+    button.closest(".exercise-card, .day-exercise, .progression-step").classList.toggle("is-done", done);
+  });
+
+  $$(".complete-button").forEach((button) => {
+    const names = sessionNames(button.dataset.slot);
+    const complete = progress !== null && names.length > 0
+      && names.every((name) => isDone(button.dataset.slot, name));
+    button.disabled = progress === null || progressSaving || names.length === 0;
+    button.classList.toggle("is-complete", complete);
+    button.textContent = complete ? "✓ Session complete · Undo" : "Complete session";
+  });
+
+  const todayNames = sessionNames("today");
+  const showBar = activeGroup === "All" && todayNames.length > 0;
+  $("#today-session-bar").classList.toggle("hidden", !showBar);
+  if (showBar && progress) {
+    const count = todayNames.filter((name) => isDone("today", name)).length;
+    $("#today-session-status").textContent = `${count}/${todayNames.length} done today`;
+    // One or more done exercises are kept, and the next plan works other muscle groups.
+    const newPlan = $("#today-new-plan-button");
+    newPlan.classList.toggle("hidden", count === 0);
+    newPlan.disabled = progressSaving;
+  }
+
+  $$(".progression-step").forEach((step) => {
+    const status = progress?.node_status[step.dataset.name];
+    step.classList.remove("status-mastered", "status-next", "status-locked");
+    if (status) step.classList.add(`status-${status}`);
+    $(".step-status", step).textContent = { mastered: "✓ Mastered", next: "Next", locked: "Locked" }[status] || "";
+  });
+
+  renderFamilyProgress();
+  renderTracker();
+}
+
+function renderTracker() {
+  if (!progress) return;
+  const tracker = progress.tracker;
+  const goal = tracker.weekly_goal;
+  const count = tracker.week_count;
+  const plural = (number) => `session${number === 1 ? "" : "s"}`;
+
+  $("#goal-count").textContent = goal ? `${count} / ${goal} ${plural(goal)}` : `${count} ${plural(count)}`;
+  $("#goal-bar").max = goal || 1;
+  $("#goal-bar").value = goal ? Math.min(count, goal) : 0;
+  let note = "Save your profile to set a weekly goal.";
+  if (goal) {
+    note = count >= goal
+      ? "Weekly goal reached. Great work!"
+      : `${goal - count} more ${plural(goal - count)} to reach your goal. The goal follows the training days in your Profile.`;
+  }
+  // A week already completed keeps its goal when the Profile goal changes.
+  if (goal && goal !== tracker.profile_goal) {
+    note = `Weekly goal reached. Your new goal of ${tracker.profile_goal} ${plural(tracker.profile_goal)} starts next week.`;
+    if (count < goal) note = `${goal - count} more ${plural(goal - count)} to reach this week's goal. Your new goal starts next week.`;
+  }
+  $("#goal-note").textContent = note;
+
+  // The flame lights up once this week's goal is reached.
+  const streak = tracker.streak_weeks;
+  const reached = Boolean(goal) && count >= goal;
+  $("#streak-card").classList.toggle("is-lit", reached);
+  $("#streak-count").textContent = `${streak} week streak`;
+  let streakNote = "Reach your weekly goal to start a streak.";
+  if (reached) streakNote = "This week is done. Reach your goal next week to keep the streak going.";
+  else if (streak) streakNote = "Reach this week's goal before Sunday ends to keep your streak.";
+  $("#streak-note").textContent = streakNote;
+
+  const today = new Date(`${progress.today}T00:00:00`);
+  $("#tracker-month").textContent = tracker.month_count;
+  $("#tracker-year").textContent = tracker.year_count;
+  $("#tracker-month-label").textContent = `sessions in ${today.toLocaleDateString("en-GB", { month: "long" })}`;
+  $("#tracker-year-label").textContent = `sessions in ${today.getFullYear()}`;
+
+  $("#week-session-list").innerHTML = tracker.week_sessions.length
+    ? tracker.week_sessions.map(sessionCard).join("")
+    : `<div class="empty-state"><span class="empty-icon">▦</span><h3>No sessions yet this week</h3><p>Tick an exercise as done and it will show here.</p></div>`;
+}
+
+function sessionCard(session) {
+  const date = new Date(`${session.date}T00:00:00`)
+    .toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" });
+  const source = session.slot === "today" ? "Today Exercise" : `Weekly plan · ${session.slot}`;
+  const total = session.exercises.length;
+  const rows = session.exercises.map((exercise, index) =>
+    `<div class="day-exercise"><span class="day-index">${index + 1}</span><div><strong>${escapeHtml(exercise.name)}</strong><small>${escapeHtml(exercise.primary_muscle)}</small></div></div>`
+  ).join("");
+  return `<article class="day-card"><header class="day-header"><h3>${escapeHtml(date)}</h3><span>${total} EXERCISE${total === 1 ? "" : "S"}</span></header><div class="day-body"><p class="session-source">${escapeHtml(source)}</p>${rows}</div></article>`;
+}
+
+function renderFamilyProgress() {
+  if (!progress) return;
+  $("#next-up-list").innerHTML = progress.next_up.length
+    ? progress.next_up.map((item) => `<button class="next-up-card" type="button" data-target="${escapeHtml(item.name)}"><small>${escapeHtml(item.family)}</small><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(item.level)} · ${escapeHtml(item.equipment)} · See path →</span></button>`).join("")
+    : `<p class="muted-copy">No next step matches your equipment right now.</p>`;
+
+  $("#family-list").innerHTML = progress.families.map((family) =>
+    `<div class="family-row"><strong>${escapeHtml(family.label)}</strong><progress max="100" value="${family.percent}" aria-label="${escapeHtml(family.label)}"></progress><span>${family.percent}% · ${family.mastered}/${family.total}</span></div>`
+  ).join("");
+}
+
+async function loadProgress() {
+  try {
+    const response = await apiFetch(`/api/progress?date=${localDate()}`);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not load your progress.");
+    progress = data;
+    syncProgress();
+  } catch (error) {
+    showError(error.message || "Could not load your progress.");
+  }
+}
+
+async function saveDone(slot, names, done) {
+  if (progressSaving) return;
+  hideError();
+  progressSaving = true;
+  syncProgress();
+  try {
+    const response = await apiFetch("/api/progress", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date: localDate(), slot, exercises: names, done })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not save your progress.");
+    progress = data;
+  } catch (error) {
+    showError(error.message || "Could not save your progress.");
+  } finally {
+    progressSaving = false;
+    syncProgress();
+  }
+}
+
+function handleDoneClick(event) {
+  if (event.target.closest("#today-new-plan-button")) {
+    if (!progressSaving) generatePlan();
+    return;
+  }
+  const button = event.target.closest(".done-button, .complete-button");
+  if (!button || !progress) return;
+  const slot = button.dataset.slot;
+  if (button.classList.contains("done-button")) {
+    saveDone(slot, [button.dataset.name], button.getAttribute("aria-pressed") !== "true");
+  } else {
+    saveDone(slot, sessionNames(slot), !button.classList.contains("is-complete"));
+  }
 }
 
 function exerciseCard(exercise, index, featured = false) {
@@ -339,7 +567,8 @@ function exerciseCard(exercise, index, featured = false) {
     ${exerciseVisual(exercise, index, groupLabel)}
     <div class="exercise-content"><div class="exercise-topline"><span class="mini-tag">${escapeHtml(exercise.level)}</span><span class="mini-tag">${escapeHtml(exercise.category)}</span><span class="score-tag">${exercise.score ?? ""} PTS</span>${exercise.beginner_bonus ? '<span class="bonus-tag">BEGINNER +1</span>' : ""}</div>
     <h3>${escapeHtml(exercise.name)}</h3><p class="exercise-desc">${escapeHtml(description)}</p>
-    <div class="exercise-meta"><span class="meta-chip">◷ ${exercise.duration_min} min${setsLabel(exercise)}</span><span class="meta-chip">▣ ${escapeHtml(exercise.equipment)}</span><span class="meta-chip">${escapeHtml(exercise.primary_muscle)}</span></div>
+    <div class="exercise-meta"><span class="meta-chip">◷ ${timeLabel(exercise)}</span><span class="meta-chip">▣ ${escapeHtml(exercise.equipment)}</span><span class="meta-chip">${escapeHtml(exercise.primary_muscle)}</span></div>
+    ${doneButton("today", exercise.name)}
     ${steps ? `<details class="exercise-details"><summary>How to perform</summary><ol>${steps}</ol></details>` : ""}</div>
   </article>`;
 }
@@ -350,19 +579,21 @@ function renderRecommendations() {
 
   let exercises = latestResult.top_k;
   if (activeGroup !== "All") exercises = latestResult.by_group[activeGroup] || [];
-  const exerciseMinutes = exercises.reduce((total, exercise) => total + exercise.duration_min, 0);
-  const restMinutes = Math.max(exercises.length - 1, 0) * (latestResult.rest_between_exercises_min || 0);
-  const totalMinutes = exerciseMinutes + restMinutes;
-  $("#today-rest-note").textContent = restNote();
-  // Plans saved before the time limit was added have no today_minutes.
-  const timeLabel = latestResult.today_minutes ? ` · ${totalMinutes}/${latestResult.today_minutes} MIN` : "";
-  $("#recommendation-count").textContent = `${exercises.length} ${activeGroup === "All" ? "TOP PICKS" : "IN GROUP"}${timeLabel}`;
+  // Only Today Plan has a warm-up, a cool-down and a total; a group lists alternatives.
+  const today = activeGroup === "All" ? latestResult.today : null;
+  $("#today-time").innerHTML = today ? timeCard(today, restNote()) : `<p class="rest-callout">${restNote()}</p>`;
+  const timeText = today ? ` · ${today.total_minutes}/${latestResult.today_minutes} MIN` : "";
+  $("#recommendation-count").textContent = `${exercises.length} ${activeGroup === "All" ? "TOP PICKS" : "IN GROUP"}${timeText}`;
+  $("#today-warm-up").innerHTML = today ? supportBlock("warmup", "WARM-UP", today.warm_up) : "";
+  $("#today-cool-down").innerHTML = today ? supportBlock("cooldown", "COOL-DOWN", today.cool_down) : "";
 
   if (!exercises.length) {
     grid.innerHTML = `<div class="empty-state"><span class="empty-icon">✳</span><h3>No matches in this group</h3><p>Try another group, add more equipment or increase your minutes per session.</p></div>`;
+    syncProgress();
     return;
   }
   grid.innerHTML = exercises.map((exercise, index) => exerciseCard(exercise, index, index === 0)).join("");
+  syncProgress();
 }
 
 function renderProgression(progression) {
@@ -375,10 +606,11 @@ function renderProgression(progression) {
 
   let markup = "";
   progression.path.forEach((exercise, index) => {
-    markup += `<article class="progression-step ${index === 0 ? "start" : ""}"><span class="step-number">STEP ${String(index + 1).padStart(2, "0")}</span><h3>${escapeHtml(exercise.name)}</h3><p>Equipment: <strong>${escapeHtml(exercise.equipment)}</strong></p><p>Muscle group: ${escapeHtml(GROUP_LABELS[exercise.group] || exercise.group)}</p><span class="step-level">${escapeHtml(exercise.level)}</span></article>`;
+    markup += `<article class="progression-step ${index === 0 ? "start" : ""}" data-name="${escapeHtml(exercise.name)}"><span class="step-number">STEP ${String(index + 1).padStart(2, "0")}</span><span class="step-status"></span><h3>${escapeHtml(exercise.name)}</h3><p>Equipment: <strong>${escapeHtml(exercise.equipment)}</strong></p><p>Muscle group: ${escapeHtml(GROUP_LABELS[exercise.group] || exercise.group)}</p><span class="step-level">${escapeHtml(exercise.level)}</span>${doneButton("today", exercise.name, "Done today")}</article>`;
     if (index < progression.path.length - 1) markup += `<span class="step-arrow">→</span>`;
   });
   container.innerHTML = markup;
+  syncProgress();
 }
 
 async function findProgression() {
@@ -400,6 +632,7 @@ async function findProgression() {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Could not find a progression path.");
     renderProgression(data);
+    document.dispatchEvent(new CustomEvent("progression-found", { detail: data.target }));
   } catch (error) {
     note.textContent = error.message || "Something went wrong. Please try again.";
     container.innerHTML = `<div class="empty-state slim"><span class="empty-icon">↗</span><h3>Could not find a path</h3><p>Choose an exercise from the suggestion list and try again.</p></div>`;
@@ -409,6 +642,24 @@ async function findProgression() {
   }
 }
 
+// The different primary muscles (the primary_muscle column) the main exercises train.
+function muscleGroups(exercises) {
+  const groups = new Set(
+    exercises
+      .filter((exercise) => exercise.group !== "Cardio" && exercise.primary_muscle)
+      .map((exercise) => String(exercise.primary_muscle).toLowerCase())
+  );
+  return [...groups];
+}
+
+function muscleGroupsBlock(title, exercises) {
+  const groups = muscleGroups(exercises);
+  const chips = groups.map((group) => `<span>${escapeHtml(group)}</span>`).join("");
+  return `<div class="muscle-groups"><p>${title} · ${groups.length} muscle${groups.length === 1 ? "" : "s"}</p><div>${chips}</div></div>`;
+}
+
+let activeScheduleDay = null;
+
 function renderSchedule() {
   if (!latestResult) return;
   const days = latestResult.schedule;
@@ -417,13 +668,16 @@ function renderSchedule() {
 
   days.forEach((day) => {
     totalExercises += day.exercises.length + day.warm_up.length + day.cool_down.length + day.hip_mobility.length;
-    // Includes Hip Mobility; warm-up and cool-down are outside the time budget.
+    // Warm-up, exercise sets, rest and cool-down.
     totalMinutes += day.total_minutes;
   });
 
   $("#schedule-days").textContent = days.length;
   $("#schedule-exercises").textContent = totalExercises;
   $("#schedule-minutes").textContent = totalMinutes;
+  $("#week-muscle-groups").innerHTML = days.length
+    ? muscleGroupsBlock("THIS WEEK", days.flatMap((day) => day.exercises))
+    : "";
 
   $("#plan-rest-note").textContent = restNote();
 
@@ -438,27 +692,29 @@ function renderSchedule() {
     return;
   }
 
-  container.innerHTML = days.map((day) => {
-    const warmUpMarkup = day.warm_up.length
-      ? `<div class="warmup-block"><div class="warmup-title">✦ WARM-UP</div>${day.warm_up.map((exercise) => `<p>${escapeHtml(exercise.name)} · ${exercise.duration_min} min</p>`).join("")}</div>`
-      : "";
+  if (!days.some((d) => d.day === activeScheduleDay)) activeScheduleDay = days[0].day;
+  const cards = days.map((day) => {
+    const warmUpMarkup = supportBlock("warmup", "WARM-UP", day.warm_up);
 
     // Hip Mobility is listed and counted like any other exercise.
     const sessionExercises = [...day.exercises, ...day.hip_mobility];
     const exerciseMarkup = sessionExercises.map((exercise, index) =>
-      `<div class="day-exercise"><span class="day-index">${index + 1}</span><div><strong>${escapeHtml(exercise.name)}</strong><small>${escapeHtml(GROUP_LABELS[exercise.group] || exercise.group)} · ${exercise.duration_min} min${setsLabel(exercise)} · ${escapeHtml(exercise.equipment)}</small></div></div>`
+      `<div class="day-exercise"><span class="day-index">${index + 1}</span><div><strong>${escapeHtml(exercise.name)}</strong><small>${escapeHtml(GROUP_LABELS[exercise.group] || exercise.group)} · ${timeLabel(exercise)} · ${escapeHtml(exercise.equipment)}</small></div>${doneButton(day.day, exercise.name)}</div>`
     ).join("");
 
-    const coolDownMarkup = day.cool_down.length
-      ? `<div class="cooldown-block"><div class="cooldown-title">✦ COOL-DOWN</div>${day.cool_down.map((exercise) => `<p>${escapeHtml(exercise.name)} · ${exercise.duration_min} min</p>`).join("")}</div>`
-      : "";
+    const coolDownMarkup = supportBlock("cooldown", "COOL-DOWN", day.cool_down);
 
     const warning = day.min_groups_met
       ? ""
       : `<div class="day-warning">Not enough time or eligible exercises to cover 3 groups. This day shows the best available selection.</div>`;
 
-    return `<article class="day-card"><header class="day-header"><h3>${day.day}</h3><span>${day.total_minutes} MIN · ${sessionExercises.length} EXERCISES</span></header><div class="day-body">${warmUpMarkup}${exerciseMarkup || `<p class="muted-copy">No exercises fit the current filters.</p>`}${coolDownMarkup}${warning}</div></article>`;
+    return `<article class="day-card${day.day === activeScheduleDay ? "" : " hidden"}" data-day="${escapeHtml(day.day)}"><header class="day-header"><h3>${day.day}</h3><span>${day.total_minutes} MIN · ${sessionExercises.length} EXERCISES</span></header><div class="day-body">${timeCard(day)}${warmUpMarkup}${exerciseMarkup || `<p class="muted-copy">No exercises fit the current filters.</p>`}${muscleGroupsBlock(escapeHtml(day.day).toUpperCase(), day.exercises)}${coolDownMarkup}${warning}${sessionExercises.length ? `<button class="complete-button" type="button" data-slot="${escapeHtml(day.day)}">Complete session</button>` : ""}</div></article>`;
   }).join("");
+  const tabs = days.map((day) =>
+    `<button type="button" class="filter-chip day-tab${day.day === activeScheduleDay ? " active" : ""}" data-day="${escapeHtml(day.day)}">${escapeHtml(day.day)}</button>`
+  ).join("");
+  container.innerHTML = `<div class="filter-strip day-tabs">${tabs}</div>${cards}`;
+  syncProgress();
 }
 
 async function loadCatalog() {
@@ -510,7 +766,7 @@ function renderCatalog(exercises, count) {
       markup += `<article class="catalog-item">
         <div class="catalog-item-number">${String(index + 1).padStart(3, "0")}</div>
         <div class="catalog-item-main"><h3>${escapeHtml(exercise.name)}</h3><p>${escapeHtml(exercise.primary_muscle)} · ${escapeHtml(groupLabel)}</p></div>
-        <div class="catalog-item-tags"><span>${escapeHtml(exercise.level)}</span><span>${escapeHtml(exercise.equipment)}</span><span>${exercise.duration_min} min</span></div>
+        <div class="catalog-item-tags"><span>${escapeHtml(exercise.level)}</span><span>${escapeHtml(exercise.equipment)}</span><span>${exercise.duration_min} min${exercise.per_set ? " / set" : ""}</span></div>
       </article>`;
     }
     markup += `</div></section>`;
@@ -562,14 +818,17 @@ function switchTab(tabName) {
   $$(".tab-panel").forEach((panel) => {
     panel.classList.toggle("active", panel.id === `tab-${tabName}`);
   });
+  // The intro banner belongs to the Profile tab only.
+  $("#top").classList.toggle("hidden", tabName !== "profile");
   hideError();
+  // Reload on these tabs, in case the date changed while the page was open.
+  if (["today-exercise", "schedule", "progression", "tracker"].includes(tabName)) loadProgress();
   if (tabName === "all-exercise" && !catalogLoaded) loadCatalog();
   if (tabName === "quick-routines" && !routinesLoaded) loadWorkoutSets();
 }
 
 function setupEvents() {
   $("#profile-form").addEventListener("submit", saveProfileForm);
-  $("#discover-button").addEventListener("click", generatePlan);
   $("#find-progression-button").addEventListener("click", findProgression);
   $("#target-exercise").addEventListener("keydown", (event) => {
     if (event.key === "Enter") findProgression();
@@ -595,18 +854,35 @@ function setupEvents() {
   $("#include-stretch").addEventListener("change", async () => {
     if (!savedProfile) return;
     const toggle = $("#include-stretch");
-    const hadPlan = latestResult !== null;
     toggle.disabled = true;
     const profile = { ...savedProfile, include_stretch: toggle.checked };
     if (!(await saveProfile(profile))) {
       toggle.checked = !toggle.checked;
-    } else if (hadPlan) {
+    } else {
       await generatePlan();
     }
     toggle.disabled = false;
   });
   $("#catalog-group").addEventListener("change", loadCatalog);
   $("#catalog-level").addEventListener("change", loadCatalog);
+  $("#recommendation-grid").addEventListener("click", handleDoneClick);
+  $("#today-session-bar").addEventListener("click", handleDoneClick);
+  $("#schedule-list").addEventListener("click", handleDoneClick);
+  $("#schedule-list").addEventListener("click", (event) => {
+    const tab = event.target.closest(".day-tab");
+    if (!tab) return;
+    activeScheduleDay = tab.dataset.day;
+    document.querySelectorAll("#schedule-list .day-tab").forEach((t) => t.classList.toggle("active", t === tab));
+    document.querySelectorAll("#schedule-list .day-card").forEach((c) => c.classList.toggle("hidden", c.dataset.day !== activeScheduleDay));
+  });
+  $("#progression-track").addEventListener("click", handleDoneClick);
+  $("#next-up-list").addEventListener("click", (event) => {
+    const card = event.target.closest(".next-up-card");
+    if (!card) return;
+    $("#target-exercise").value = card.dataset.target;
+    findProgression();
+    $("#tab-progression").scrollIntoView();
+  });
 }
 
 async function initialise() {
@@ -627,10 +903,14 @@ async function initialise() {
       fillForm(savedProfile);
       updateHeaderSummary(savedProfile);
       switchTab("today-exercise");
-      if (data.plan) {
+      // Plans saved before per-set timing have no "today" part, so build them again.
+      if (data.plan?.today) {
         latestResult = data.plan;
         renderRecommendations();
         renderSchedule();
+        announcePlan();
+      } else {
+        await generatePlan();
       }
     } else {
       fillForm({});

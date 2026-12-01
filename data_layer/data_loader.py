@@ -15,10 +15,6 @@ GROUP_BIT = {}
 for index in range(len(GROUP_NAMES)):
     GROUP_BIT[GROUP_NAMES[index]] = 1 << index
 
-# For muscle training (WeightTraining) the CSV duration is the time of one set.
-SETS_PER_EXERCISE = 3
-REST_BETWEEN_SETS_MIN = 1
-
 # The new CSV contains a few extra labels. Map them to the project's
 # eight training groups so the scheduler keeps one consistent group system.
 PRIMARY_MUSCLE_GROUP = {
@@ -60,10 +56,8 @@ def normalize_group(row):
 def add_derived_fields(row):
     """Convert CSV fields and add values used by the algorithms."""
     row["id"] = int(row["id"])
-    row["duration_min"] = int(row["duration_min"])
-    if row["activity_type"] == "WeightTraining":
-        rest_min = (SETS_PER_EXERCISE - 1) * REST_BETWEEN_SETS_MIN
-        row["duration_min"] = row["duration_min"] * SETS_PER_EXERCISE + rest_min
+    # For muscle training (WeightTraining) this is the time of one set, without rest.
+    row["duration_min"] = float(row["duration_min"])
     row["source_group"] = row["group"]
     row["group"] = normalize_group(row)
     row["source_level"] = row["level"]
