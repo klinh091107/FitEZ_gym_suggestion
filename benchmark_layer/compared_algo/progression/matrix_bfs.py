@@ -1,6 +1,7 @@
-# BFS on an adjacency matrix.
-# Idea: the same BFS as the application, but the graph is a V x V table of 0 and 1.
-# Time: O(V^2). Space: O(V^2).
+"""
+BFS on an adjacency matrix.
+Idea: the same BFS as the application, but the graph is a V x V table of 0 and 1.
+"""
 
 from dsa_core_layer.progression_planner import build_path
 

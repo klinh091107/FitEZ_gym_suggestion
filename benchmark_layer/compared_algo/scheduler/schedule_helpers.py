@@ -1,6 +1,8 @@
-# Small sums shared by the scheduler algorithms.
-# Every scheduler returns (chosen indexes, total score, minimum groups met),
-# the same shape as solve_daily_knapsack.
+"""
+Small sums shared by the scheduler algorithms.
+Every scheduler returns (chosen indexes, total score, minimum groups met),
+the same shape as solve_daily_knapsack.
+"""
 
 from dsa_core_layer.weekly_plan.weekly_scheduler import count_bits
 

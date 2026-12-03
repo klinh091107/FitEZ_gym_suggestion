@@ -1,6 +1,7 @@
-# Top K with a repeated linear scan.
-# Idea: find the best item, take it out, and repeat `count` times.
-# Time: O(N x k). Space: O(N).
+"""
+Top K with a repeated linear scan.
+Idea: find the best item, take it out, and repeat `count` times.
+"""
 
 from dsa_core_layer.structures.max_heap import is_better
 

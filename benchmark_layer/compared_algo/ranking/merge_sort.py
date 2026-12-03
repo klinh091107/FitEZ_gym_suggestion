@@ -1,6 +1,7 @@
-# Top K with merge sort.
-# Idea: split in half, sort both halves, then merge them.
-# Time: O(n log n). Space: O(n).
+"""
+Top K with merge sort.
+Idea: split in half, sort both halves, then merge them.
+"""
 
 from dsa_core_layer.structures.max_heap import is_better
 

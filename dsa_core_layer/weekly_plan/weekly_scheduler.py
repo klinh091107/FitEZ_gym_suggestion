@@ -1,22 +1,23 @@
-# weekly_scheduler.py — builds the whole WEEKLY PLAN (the "Your plan" tab).
-# What this file does: for each training day it takes the ranked exercises, picks the main
-# exercises that fit the day's time budget, adds warm-up, optional Hip Mobility and cool-down
-# moves, and rotates the muscle groups across the week. The per-day pick itself is done by
-# daily_group_dp.py (same folder). It does NOT rank exercises: that is exercise_ranker.py (Max Heap).
-#
-# Idea: a group-wise DP picks the choice that trains the most muscle groups, then the highest
-# score, within the time budget (see daily_group_dp.py). min_groups_met says whether at least
-# MIN_GROUPS groups were trained. The plain 0/1 knapsack (solve_daily_knapsack) stays as a
-# baseline for the Admin comparison.
-# The candidate pool keeps the best moves of every group (GROUP_RESERVE).
-# Across the week, groups already trained on earlier days score lower, so the days rotate.
-# With no focus muscles every group is weighted the same, so the week is spread evenly.
-# Focus groups get a score boost and a gentler repeat decay: every group is still
-# covered, but the focus groups take more exercises and more minutes.
-# Time: O(items x units + groups^2 x units^2). Space: O(groups x units).
-# One time unit is 15 seconds, so every set and rest time is a whole number of units.
-# An exercise's time_min (see training_time.py) already includes rest between sets;
-# no rest is added after its last set.
+"""
+weekly_scheduler.py: builds the whole WEEKLY PLAN (the "Your plan" tab).
+What this file does: for each training day it takes the ranked exercises, picks the main
+exercises that fit the day's time budget, adds warm-up, optional Hip Mobility and cool-down
+moves, and rotates the muscle groups across the week. The per-day pick itself is done by
+daily_group_dp.py (same folder). It does NOT rank exercises: that is exercise_ranker.py (Max Heap).
+
+Idea: a group-wise DP picks the choice that trains the most muscle groups, then the highest
+score, within the time budget (see daily_group_dp.py). min_groups_met says whether at least
+MIN_GROUPS groups were trained. The plain 0/1 knapsack (solve_daily_knapsack) stays as a
+baseline for the Admin comparison.
+The candidate pool keeps the best moves of every group (GROUP_RESERVE).
+Across the week, groups already trained on earlier days score lower, so the days rotate.
+With no focus muscles every group is weighted the same, so the week is spread evenly.
+Focus groups get a score boost and a gentler repeat decay: every group is still
+covered, but the focus groups take more exercises and more minutes.
+One time unit is 15 seconds, so every set and rest time is a whole number of units.
+An exercise's time_min (see training_time.py) already includes rest between sets;
+no rest is added after its last set.
+"""
 
 from dsa_core_layer.weekly_plan.daily_group_dp import group_dp
 from dsa_core_layer.training_time import time_breakdown

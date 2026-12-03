@@ -1,6 +1,8 @@
-# training_time.py — how long an exercise takes for a given training goal.
-# The CSV duration_min is the time of ONE set (both sides for one-sided moves) and
-# never includes rest. Other activity types (cardio, stretching, ...) are one block.
+"""
+training_time.py: how long an exercise takes for a given training goal.
+The CSV duration_min is the time of ONE set (both sides for one-sided moves) and
+never includes rest. Other activity types (cardio, stretching, ...) are one block.
+"""
 
 SETS_PER_EXERCISE = 3
 

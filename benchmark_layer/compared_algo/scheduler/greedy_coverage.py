@@ -1,6 +1,7 @@
-# Coverage-first greedy.
-# Idea: first cover `min_groups` muscle groups, then fill the time by ratio.
-# Time: O(n x m + n log n), m = min_groups. Space: O(n).
+"""
+Coverage-first greedy.
+Idea: first cover `min_groups` muscle groups, then fill the time by ratio.
+"""
 
 from benchmark_layer.compared_algo.ranking.merge_sort import merge_sort
 from benchmark_layer.compared_algo.scheduler.schedule_helpers import (

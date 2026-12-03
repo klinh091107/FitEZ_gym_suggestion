@@ -1,6 +1,7 @@
-# max_heap.py — select the best K records without sorting the full input.
-# Idea: keep the highest-priority record at the root, then remove it K times.
-# Time: O(N + K log N). Space: O(N) for the working copy.
+"""
+max_heap.py: select the best K records without sorting the full input.
+Idea: keep the highest-priority record at the root, then remove it K times.
+"""
 
 # key[0]: score
 # key[1]: exercise["n_groups"]

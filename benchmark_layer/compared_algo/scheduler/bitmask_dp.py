@@ -1,9 +1,10 @@
-# Bitmask DP: 0/1 knapsack with a bitmask of the muscle groups already trained.
-# dp[time][mask] = best score and chosen list. The best state must cover at least the minimum
-# number of groups; the highest score wins, and on equal score the one with more groups.
-# If no state reaches the minimum, the state covering the most groups wins (fallback).
-# Exact, so it is the reference the knapsack + post-check is compared with.
-# Time: O(n x T x 2^m x K). Space: O(T x 2^m x K).
+"""
+Bitmask DP: 0/1 knapsack with a bitmask of the muscle groups already trained.
+dp[time][mask] = best score and chosen list. The best state must cover at least the minimum
+number of groups; the highest score wins, and on equal score the one with more groups.
+If no state reaches the minimum, the state covering the most groups wins (fallback).
+Exact, so it is the reference the knapsack + post-check is compared with.
+"""
 
 from dsa_core_layer.weekly_plan.weekly_scheduler import NUM_GROUPS, count_bits
 

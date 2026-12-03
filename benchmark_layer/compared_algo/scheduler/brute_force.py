@@ -1,6 +1,7 @@
-# Brute force: try every subset that fits the time budget.
-# Idea: for each exercise, try taking it, then try skipping it.
-# Time: O(2^N). Space: O(N).
+"""
+Brute force: try every subset that fits the time budget.
+Idea: for each exercise, try taking it, then try skipping it.
+"""
 
 import time
 

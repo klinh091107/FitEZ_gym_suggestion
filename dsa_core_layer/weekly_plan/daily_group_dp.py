@@ -1,19 +1,20 @@
-# daily_group_dp.py — picks the main exercises for ONE training day (used by weekly_scheduler.py).
-# What this file does: given the day's candidate exercises and its time budget T, it chooses the
-# set that trains the MOST distinct muscle groups, then has the highest total score, within T.
-# It is a group-wise dynamic programme (not a bitmask), so it stays fast with many muscle groups.
-# It does NOT rank exercises or build the week: ranking is exercise_ranker.py, the week is
-# weekly_scheduler.py.
-#
-# Group-wise DP for the coverage-first objective: maximize the number of distinct primary
-# muscles, then the total score, within the time budget T.
-# Items are dicts {"score", "units", "muscle"}.
-#
-# Instead of a bitmask the state only counts covered groups: dp[j][t] = best score with j groups
-# covered using exactly t units. One muscle group is one stage. Inside a stage a small 0/1
-# knapsack gives h[c] = best score of a NONEMPTY subset of that group with exactly c units.
-# Then dp'[j+1][t+c] = max(dp[j][t] + h[c]); skipping the group keeps dp as it is.
-# Time: O(sum n_k x T + g^2 x T^2). Space: O(g x T).
+"""
+daily_group_dp.py: picks the main exercises for ONE training day (used by weekly_scheduler.py).
+What this file does: given the day's candidate exercises and its time budget T, it chooses the
+set that trains the MOST distinct muscle groups, then has the highest total score, within T.
+It is a group-wise dynamic programme (not a bitmask), so it stays fast with many muscle groups.
+It does NOT rank exercises or build the week: ranking is exercise_ranker.py, the week is
+weekly_scheduler.py.
+
+Group-wise DP for the coverage-first objective: maximize the number of distinct primary
+muscles, then the total score, within the time budget T.
+Items are dicts {"score", "units", "muscle"}.
+
+Instead of a bitmask the state only counts covered groups: dp[j][t] = best score with j groups
+covered using exactly t units. One muscle group is one stage. Inside a stage a small 0/1
+knapsack gives h[c] = best score of a NONEMPTY subset of that group with exactly c units.
+Then dp'[j+1][t+c] = max(dp[j][t] + h[c]); skipping the group keeps dp as it is.
+"""
 
 EMPTY = (0, -1, None)  # (score, item index, previous state): a linked list, no list copying
 

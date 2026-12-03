@@ -1,17 +1,18 @@
-# Pruned bitmask DP for the coverage-first objective (most distinct muscles, then score).
-# Items are dicts {"score", "units", "muscle"}. Same answer as the original bitmask DP run in
-# its fallback mode, but the table is a sparse dict of reachable masks:
-#   rows[t] = {mask: (score, count, item index, previous state)}
-# Speed-ups, all exact:
-#  - only reachable (time, mask) states are stored;
-#  - each item is applied to a snapshot of the old states (collect updates first, apply after),
-#    so an item is never used twice;
-#  - a state may hold at most `cap` = T // min units exercises;
-#  - items are processed muscle by muscle, so the groups still available shrink; a state is
-#    dropped when covered + still-available groups < best covered so far (strict "<": a state
-#    that can only TIE the best coverage may still win on score, so "<=" would lose optimality);
-#  - a state is dropped when the same mask is reached with <= time and >= score.
-# Time: worst case O(n x T x 2^g), usually far less. Space: O(T x 2^g) worst case.
+"""
+Pruned bitmask DP for the coverage-first objective (most distinct muscles, then score).
+Items are dicts {"score", "units", "muscle"}. Same answer as the original bitmask DP run in
+its fallback mode, but the table is a sparse dict of reachable masks:
+  rows[t] = {mask: (score, count, item index, previous state)}
+Speed-ups, all exact:
+ - only reachable (time, mask) states are stored;
+ - each item is applied to a snapshot of the old states (collect updates first, apply after),
+   so an item is never used twice;
+ - a state may hold at most `cap` = T // min units exercises;
+ - items are processed muscle by muscle, so the groups still available shrink; a state is
+   dropped when covered + still-available groups < best covered so far (strict "<": a state
+   that can only TIE the best coverage may still win on score, so "<=" would lose optimality);
+ - a state is dropped when the same mask is reached with <= time and >= score.
+"""
 
 
 def popcount(mask):

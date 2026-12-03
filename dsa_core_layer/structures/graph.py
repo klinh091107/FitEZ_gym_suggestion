@@ -1,6 +1,7 @@
-# graph.py — a simple directed graph stored as an adjacency list.
-# Idea: each exercise points to the next exercise in its progression.
-# Space: O(V + E). Adding an edge takes O(1) amortised time.
+"""
+graph.py: a simple directed graph stored as an adjacency list.
+Idea: each exercise points to the next exercise in its progression.
+"""
 
 class Graph:
     def __init__(self):

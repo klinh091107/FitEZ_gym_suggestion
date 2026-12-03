@@ -1,6 +1,7 @@
-# Depth-first search from the roots.
-# Idea: follow one branch as far as possible. Finds A path, not always the shortest.
-# Time: O(V + E). Space: O(V).
+"""
+Depth-first search from the roots.
+Idea: follow one branch as far as possible. Finds A path, not always the shortest.
+"""
 
 from dsa_core_layer.progression_planner import build_path, find_roots
 

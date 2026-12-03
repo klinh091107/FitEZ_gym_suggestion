@@ -1,8 +1,9 @@
-# Search exercises by word with a hash map (Python dict).
-# Idea: build once: word -> list of exercises that contain the word.
-# Search = for each typed word, take the exercises of every indexed word that starts with it,
-# so results appear while the user is still typing ("squa" finds squat).
-# Build: O(total words). Search: O(W) per typed word (W = different words). Space: O(total words).
+"""
+Search exercises by word with a hash map (Python dict).
+Idea: build once: word -> list of exercises that contain the word.
+Search = for each typed word, take the exercises of every indexed word that starts with it,
+so results appear while the user is still typing ("squa" finds squat).
+"""
 
 
 def words_of(text):

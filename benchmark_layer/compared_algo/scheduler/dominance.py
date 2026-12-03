@@ -1,13 +1,14 @@
-# Dominance filter for the coverage-first scheduler objective.
-# Items are dicts {"score", "units", "muscle"}; "muscle" is any hashable primary-muscle key.
-#
-# Naive rule "drop B if some A of the same muscle has units(A) <= units(B) and score(A) >= score(B)"
-# is NOT exact when a session may hold several exercises of one muscle: with A=(1, 10), B=(2, 5)
-# and T=3, {A, B} scores 15 but {A} only 10. The exact version: B can be dropped only if it has at
-# least `cap` dominators, where cap is the most exercises of that muscle a session can hold
-# (T // smallest units of the muscle). Then any solution containing B (at most cap - 1 of its
-# dominators) misses some dominator and can swap B for it without losing score or time.
-# Time: O(n log n). Space: O(n).
+"""
+Dominance filter for the coverage-first scheduler objective.
+Items are dicts {"score", "units", "muscle"}; "muscle" is any hashable primary-muscle key.
+
+Naive rule "drop B if some A of the same muscle has units(A) <= units(B) and score(A) >= score(B)"
+is NOT exact when a session may hold several exercises of one muscle: with A=(1, 10), B=(2, 5)
+and T=3, {A, B} scores 15 but {A} only 10. The exact version: B can be dropped only if it has at
+least `cap` dominators, where cap is the most exercises of that muscle a session can hold
+(T // smallest units of the muscle). Then any solution containing B (at most cap - 1 of its
+dominators) misses some dominator and can swap B for it without losing score or time.
+"""
 
 import heapq
 

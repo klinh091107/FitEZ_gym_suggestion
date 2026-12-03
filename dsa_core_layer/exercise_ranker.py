@@ -1,6 +1,7 @@
-# exercise_ranker.py — remove unsuitable exercises and rank the remaining ones.
-# Idea: apply transparent hard filters, then use a weighted score and a max-heap.
-# Time: O(N + K log N). Space: O(N) for scored records and the heap.
+"""
+exercise_ranker.py: remove unsuitable exercises and rank the remaining ones.
+Idea: apply transparent hard filters, then use a weighted score and a max-heap.
+"""
 
 from dsa_core_layer.structures.max_heap import get_top_k
 

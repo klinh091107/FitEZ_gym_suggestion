@@ -1,6 +1,7 @@
-# progression_planner.py — find the fewest progression steps to a target exercise.
-# Idea: use a 3-colour DFS topological sort to check cycles and BFS to find the shortest path.
-# Time: O(V + E). Space: O(V + E).
+"""
+progression_planner.py: find the fewest progression steps to a target exercise.
+Idea: use a 3-colour DFS topological sort to check cycles and BFS to find the shortest path.
+"""
 
 from dsa_core_layer.structures.graph import Graph
 

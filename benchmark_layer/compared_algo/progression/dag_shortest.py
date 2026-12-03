@@ -1,6 +1,7 @@
-# Shortest path on a graph without cycles (DAG).
-# Idea: go through the nodes in topological order and keep the smallest distance.
-# Time: O(V + E). Space: O(V).
+"""
+Shortest path on a graph without cycles (DAG).
+Idea: go through the nodes in topological order and keep the smallest distance.
+"""
 
 from dsa_core_layer.progression_planner import build_path, dfs_topological_sort, find_roots
 

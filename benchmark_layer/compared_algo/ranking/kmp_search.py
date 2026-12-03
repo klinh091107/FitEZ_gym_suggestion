@@ -1,7 +1,8 @@
-# Search with KMP (Knuth-Morris-Pratt): find the typed word inside every exercise name.
-# Idea: build a failure table for the pattern, so the text is scanned once without going back.
-# Time: O(N x (L + m)) per search (L = name length, m = word length). Space: O(m).
-# It also matches parts of words ("squa" finds "squat"); the hash map matches whole words only.
+"""
+Search with KMP (Knuth-Morris-Pratt): find the typed word inside every exercise name.
+Idea: build a failure table for the pattern, so the text is scanned once without going back.
+It also matches parts of words ("squa" finds "squat"); the hash map matches whole words only.
+"""
 
 from dsa_core_layer.exercise_search import words_of
 

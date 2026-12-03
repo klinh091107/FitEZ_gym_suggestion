@@ -1,6 +1,7 @@
-# Cycle check with Kahn's topological sort.
-# Idea: repeatedly remove nodes with no incoming edge; if some nodes are never removed, there is a cycle.
-# Time: O(V + E). Space: O(V).
+"""
+Cycle check with Kahn's topological sort.
+Idea: repeatedly remove nodes with no incoming edge; if some nodes are never removed, there is a cycle.
+"""
 
 
 def kahn_has_cycle(graph):
