@@ -19,11 +19,11 @@ os.environ["ADMIN_PASSWORD"] = "12345678"
 from data_layer import database, preview_store
 from benchmark_layer.compared_algo import (
     SearchTimeout, brute_force_schedule, build_matrix, coverage_greedy_schedule,
-    dag_shortest_path, dfs_path, dfs_topological_sort, knapsack_with_check,
+    dag_shortest_path, dfs_path, kahn_has_cycle, knapsack_with_check,
     linear_scan_top_k, matrix_shortest_path, merge_sort_top_k
 )
-from dsa_core_layer.progression_graph import build_graph, shortest_path
-from dsa_core_layer.scheduler import solve_bitmask_dp
+from dsa_core_layer.progression_planner import build_graph, dfs_topological_sort, shortest_path
+from benchmark_layer.compared_algo import bitmask_dp_schedule
 from dsa_core_layer.structures.max_heap import get_top_k
 from interface_layer.web.app import app, GRAPH
 
@@ -208,6 +208,8 @@ class BaselineTests(unittest.TestCase):
         for target in GRAPH.adjacency_list:
             self.assertEqual(len(dag_shortest_path(GRAPH, target)), len(shortest_path(GRAPH, target)))
         self.assertTrue(dfs_topological_sort(build_graph([["A", "B"], ["B", "A"]]))[0])
+        self.assertFalse(kahn_has_cycle(GRAPH))
+        self.assertTrue(kahn_has_cycle(build_graph([["A", "B"], ["B", "A"]])))
 
     def test_scheduler_alternatives(self):
         random.seed(3)
@@ -218,7 +220,7 @@ class BaselineTests(unittest.TestCase):
             # With no group rule, brute force gives the true knapsack optimum.
             best = brute_force_schedule(items, budget, 0, 5)[1]
             self.assertEqual(knapsack_with_check(items, budget, 3)[1], best)
-            exact = solve_bitmask_dp(items, budget, 3, 4)
+            exact = bitmask_dp_schedule(items, budget, 3, 4)
             for function in [knapsack_with_check, coverage_greedy_schedule]:
                 chosen, score, met = function(items, budget, 3)
                 self.assertEqual(len(chosen), len(set(chosen)))
@@ -234,9 +236,12 @@ class BaselineTests(unittest.TestCase):
             items = [{"score": random.randint(1, 9), "units": random.randint(1, 8),
                       "bit": 1 << random.randrange(4)} for _ in range(random.randint(0, 9))]
             budget = random.randint(0, 20)
-            _, score, met = solve_bitmask_dp(items, budget, 3, 4)
+            _, score, met = bitmask_dp_schedule(items, budget, 3, 4)
             _, brute_score, brute_met = brute_force_schedule(items, budget, 3, 5)
-            self.assertEqual((met, score), (brute_met, brute_score))
+            self.assertEqual(met, brute_met)
+            if met:
+                # When the group rule cannot be met, the DP falls back to the most groups.
+                self.assertEqual(score, brute_score)
 
     def test_brute_force_times_out(self):
         items = [{"score": 1, "units": 1, "bit": 1}] * 40
@@ -249,7 +254,7 @@ class LiveComparisonTests(NoDatabaseTestCase):
         client, headers = admin_client()
         self.assertEqual(client.get("/admin/api/compare/ranking").status_code, 400)
         client.put("/admin/api/profile", json=PROFILE, headers=headers)
-        for url, row_counts in [("ranking", [3]), ("scheduler", [3]),
+        for url, row_counts in [("ranking", [3]), ("scheduler", [5]),
                                 ("graph?target=Barbell%20Squat", [3, 2])]:
             response = client.get("/admin/api/compare/" + url)
             self.assertEqual(response.status_code, 200, url)

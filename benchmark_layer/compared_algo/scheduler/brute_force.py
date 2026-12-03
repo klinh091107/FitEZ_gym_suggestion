@@ -4,7 +4,7 @@
 
 import time
 
-from dsa_core_layer.scheduler import count_bits
+from dsa_core_layer.weekly_plan.weekly_scheduler import count_bits
 
 
 class SearchTimeout(Exception):

@@ -2,7 +2,7 @@
 # Idea: follow one branch as far as possible. Finds A path, not always the shortest.
 # Time: O(V + E). Space: O(V).
 
-from dsa_core_layer.progression_graph import build_path, find_roots
+from dsa_core_layer.progression_planner import build_path, find_roots
 
 
 def dfs_path(graph, target):

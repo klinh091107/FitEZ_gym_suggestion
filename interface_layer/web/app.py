@@ -19,7 +19,8 @@ from application_logic_layer.profile_parser import ALLOWED_GOALS, ALLOWED_EQUIPM
 from application_logic_layer.recommender import recommend, public_exercise, last_today_groups
 from application_logic_layer.workout_sets import build_workout_sets
 from application_logic_layer.progress import build_progress, goals_to_keep, parse_date, parse_update
-from dsa_core_layer.progression_graph import build_graph, has_cycle, shortest_path
+from dsa_core_layer.exercise_search import build_search_index, search
+from dsa_core_layer.progression_planner import build_graph, has_cycle, shortest_path
 from interface_layer.web.admin import (
     ADMIN_USERNAME, admin_pages, admin_required, is_admin, is_admin_login, start_admin_session
 )
@@ -38,6 +39,9 @@ DATASET = load_data(
     str(DATA_DIR / "raw" / "exercises.csv"),
     str(DATA_DIR / "beginner_exercises.json")
 )
+
+# Hash map: word -> exercises, used by the All Exercise search box.
+SEARCH_INDEX = build_search_index(DATASET["all_rows"])
 
 MUSCLE_IMAGES = load_muscle_images(MUSCLE_IMAGE_DIR / "muscle_groups_table.csv")
 
@@ -85,6 +89,8 @@ app.config.update(
     SESSION_COOKIE_SECURE=os.environ.get("SESSION_COOKIE_SECURE", "").lower() == "true",
     PERMANENT_SESSION_LIFETIME=timedelta(days=7)
 )
+
+app.config["SEARCH_INDEX"] = SEARCH_INDEX
 
 
 def catalog_item(exercise):
@@ -320,7 +326,8 @@ def metadata():
             "name": name,
             "equipment": exercise["equipment"],
             "level": exercise["level"],
-            "group": exercise["group"]
+            "group": exercise["group"],
+            "primary_muscle": exercise["primary_muscle"]
         })
 
     return jsonify({
@@ -359,8 +366,11 @@ def all_exercises():
     if level != "all" and level not in LEVELS:
         return jsonify({"error": "Unknown exercise level."}), 400
 
+    query = request.args.get("q", "").strip()
+    candidates = search(SEARCH_INDEX, query) if query else DATASET["all_rows"]
+
     exercises = []
-    for exercise in DATASET["all_rows"]:
+    for exercise in candidates:
         if group != "all" and exercise["group"] != group:
             continue
         if level != "all" and exercise["level"] != level:

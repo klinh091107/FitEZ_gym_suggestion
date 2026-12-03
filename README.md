@@ -17,13 +17,20 @@ FitEZ/
 │   ├── templates/
 │   │   ├── index.html                # Web Page (UI)
 │   │   ├── login.html                # Login page
-│   │   └── register.html             # Create account page
+│   │   ├── register.html             # Create account page
+│   │   └── admin/
+│   │       └── _nav.html             # Admin navigation bar
 │   ├── static/
-│   │   ├── css/style.css
-│   │   └── js/app.js
+│   │   ├── css/
+│   │   │   ├── style.css
+│   │   │   └── admin.css             # Admin area styles
+│   │   └── js/
+│   │       ├── app.js
+│   │       └── live_compare.js       # Live timing tables (User Preview)
 │   └── web/
 │       ├── __init__.py
-│       └── app.py                    # API Gateway (Flask)
+│       ├── app.py                    # API Gateway (Flask)
+│       └── admin.py                  # Admin routes (User Preview)
 │
 ├── application_logic_layer/         # 2. APPLICATION / LOGIC LAYER
 │   ├── auth.py                       # Account validation & password hashing
@@ -33,60 +40,63 @@ FitEZ/
 │   └── workout_sets.py                # Quick Routines logic
 │
 ├── dsa_core_layer/                   # 3. DSA CORE LAYER
-│   ├── progression_graph.py           # Progression Planner
+│   ├── progression_planner.py         # Progression Planner
 │   ├── exercise_ranker.py             # Exercise Ranker
-│   ├── scheduler.py                   # Weekly Scheduler
+│   ├── exercise_search.py             # Exercise Search (hash map word index)
+│   ├── training_time.py               # Set / rest time of an exercise
+│   ├── weekly_plan/                   # Weekly Scheduler ("Your plan")
+│   │   ├── weekly_scheduler.py        # Builds the whole week: days, warm-up, cool-down, rotation
+│   │   └── daily_group_dp.py          # Picks the exercises of one day (group-wise DP)
 │   └── structures/
 │       ├── graph.py                   # Custom adjacency-list Graph
 │       └── max_heap.py                # Custom Max Heap
 │
 ├── data_layer/                       # 4. DATA LAYER
 │   ├── data_loader.py                 # Data Loader & Enrichment
-│   ├── user_data.py                 # Tables (SQLAlchemy models)
+│   ├── user_data.py                   # Tables (SQLAlchemy models)
+│   ├── preview_store.py               # In-memory store for the Admin User Preview
 │   ├── database.py                    # Engine, sessions and queries (SQLite / PostgreSQL)
 │   └── data/
 │       ├── raw/exercises.csv          # Exercise dataset
 │       ├── progression_edges.json     # Progression edges
-│       └── beginner_exercises.json    # Beginner +1-point mapping
+│       ├── beginner_exercises.json    # Beginner +1-point mapping
+│       └── Muscle_Groups_Images/      # Muscle group pictures + muscle_groups_table.csv
 │
 ├── benchmark_layer/                  # BENCHMARK LAYER (Admin area only)
-│   ├── benchmark.py                   # Timing tools for the comparison tables
+│   ├── benchmark.py                   # Timing tools for the comparison tables + scaling benchmark
 │   ├── live_compare.py                # Live timing tables in User Preview
 │   └── compared_algo/                 # Comparison algorithms, one per file
-│       ├── ranking/
-│       ├── progression/
-│       └── scheduler/
+│       ├── ranking/                   # linear_scan, merge_sort, kmp_search
+│       ├── progression/               # dag_shortest, dfs_search, kahn_cycle, matrix_bfs
+│       └── scheduler/                 # group_dp, knapsack_check, bitmask_dp, bitmask_dp_pruned,
+│                                      # dominance, greedy_coverage, brute_force, schedule_helpers
 │
 ├── tests/                             # Offline tests (not a runtime layer)
+│   ├── README.md
 │   ├── check_edges.py
+│   ├── test_admin.py
 │   ├── test_auth.py
-│   └── test_modules.py
+│   ├── test_modules.py
+│   ├── test_progress.py
+│   └── test_scheduler_opt.py          # group_dp / pruned bitmask / dominance vs original bitmask DP
 ├── .env.example
 ├── requirements.txt
 └── README.md
 ```
 
-## How the four layers connect
+## Features by tab
 
-- **Interface → Application / Logic:** `web/app.py` receives browser requests, validates the request shape, calls the profile/recommendation services and returns JSON.
-- **Application / Logic → DSA Core:** `recommender.py` uses the ranker, progression planner and weekly scheduler.
-- **DSA Core → Data:** algorithms receive in-memory lists, dictionaries, indexes and progression edges prepared by the Data Layer.
-- **Data Layer:** `data_loader.py` loads the exercise CSV and the JSON mapping files once at application startup, derives fields and builds `by_name`, muscle-group indexes and the other in-memory pools. A database (`user_data.py` defines the tables, `database.py` runs the queries with SQLAlchemy: SQLite locally, PostgreSQL in the cloud) stores accounts, profiles, saved plans and done ticks; the exercise data stays in the files.
+| Tab | What it does | Main code |
+|---|---|---|
+| **Profile** | Saves your training profile: about you, experience level, goal, equipment, focus muscles and weekly availability. Saving it generates everything else. | `application_logic_layer/profile_parser.py` |
+| **Today Exercise** | Today's workout: top exercises matched to your goal, level and equipment, filtered by muscle group, with set/rest time, warm-up, cool-down and a "Complete session" button. | `recommender.py`, `exercise_ranker.py`, `training_time.py` |
+| **Quick Routines** | Ready-made short sets for stretching, desk breaks and cardio, built from the exercise dataset. | `workout_sets.py` |
+| **Progression** | Pick a target exercise and see the shortest path from a beginner move to it (no profile needed). Shows Mastered / Next / Locked status, "Next up" and per-family progress. | `progression_planner.py`, `progress.py` |
+| **Weekly plan** | Your training week: days, exercises and planned minutes, covering several muscle groups, with optional warm-up / cool-down and rest days. | `weekly_plan/weekly_scheduler.py`, `daily_group_dp.py` |
+| **Tracker** | Tick exercises as done. Shows streak, weekly goal, sessions this month / year and this week's sessions. | `progress.py`, `data_layer/database.py` |
+| **All Exercise** | The full library (1,066 exercises): search by word while typing, filter by muscle group and experience level. | `exercise_search.py` |
 
-## Features
-
-- **Profile:** height, weight, age, BMI standard, level, one training goal, equipment and weekly availability.
-- **Today Exercise:** recommendations and the weekly plan are generated when you save your profile.
-- **All Exercise:** browse and filter by muscle group and level.
-- **Quick Routines:** three short routines sourced from the dataset.
-- **Progression:** BFS path finder works without a saved profile (login is still required). Path steps are coloured: mastered, next or locked.
-- **Done ticks:** one tap marks an exercise done on Today Exercise, Your plan or a Progression path step; tap again to undo. **Complete session** ticks a whole day. Warm-up and cool-down are not tracked.
-- **Exercise progress (on the Progression tab):** percentage per exercise family and "Next up" suggestions. A family is a connected group in the progression graph; an exercise is mastered once ticked. "Next up" suggests the first exercise of a family with no progress, otherwise the step after a mastered one.
-- **Tracker:** weekly goal bar (sessions done against the training days in your Profile), session counts for this month and year, and the exercises done in each session this week. The **workout streak** counts weeks in a row that reached the goal (changing the Profile goal keeps the old goal for past weeks, and for the current week if it is already complete). A session is a date with ticks; several plan days ticked on one date count separately.
-- **Exercise time:** `duration_min` in the CSV is the time of one set (both sides for one-sided moves), without rest. Muscle training has 3 sets; rest between sets depends on the goal (compound / isolation): Get stronger 4 / 3 min, Build muscle 2 / 1.5 min, Endurance and Lose weight 1 / 0.5 min. No rest is counted after the last set. A session total is warm-up + exercise time + rest + cool-down and stays within the session minutes. Short sessions get fewer or no warm-up and cool-down moves. Quick Routines have no rest.
-- **Your plan:** warm-up (up to 3 moves, most trained muscle groups first), main exercises, optional Hip Mobility and cool-down (up to 3 moves), all within the session time. Today Plan is timed the same way.
-- **Accounts:** register, log in with email or username, and log out. Every page and API requires login.
-- Each user's profile, preferences, latest plan, done ticks and kept weekly goals are stored in the database and reloaded at login. Saving a changed profile clears the old plan.
+Admin only: each tab also shows live timing tables comparing the alternative algorithms (see "Admin area").
 
 ## Admin area
 
@@ -110,73 +120,84 @@ The Data Layer reads `data/raw/exercises.csv` directly at startup: 1,066 exercis
 
 The dataset and edge files are located inside `data_layer/data/`.
 
-## Beginner bonus
+## Run locally
 
-The Beginner list contains 139 source entries. Against this CSV, 107 unique exercise names match exactly; 17 unmatched names are retained for reference and do not receive a bonus. A matched exercise receives **+1 score only when the selected profile level is Beginner**. Intermediate and Expert profiles receive no bonus. Uncertain matches are not awarded a point.
+Local development uses **SQLite**, so no database server is needed. You need **Python 3.10+** and `git`.
 
-## Run locally (macOS / Linux)
+### Step 1 — Clone the project
 
-Local development uses **SQLite**, so no database server is needed. You need Python 3.10+. Run these commands from the `FitEZ/` project root.
+```bash
+git clone <repository-url>
+cd FitEZ
+```
+
+All following commands are run from this `FitEZ/` folder.
+
+### Step 2 — Create a virtual environment
+
+macOS / Linux:
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
+```
+
+Windows (PowerShell):
+
+```powershell
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+```
+
+### Step 3 — Install the packages
+
+```bash
 pip install -r requirements.txt
 ```
 
-No configuration is needed locally: on first start the app creates its own secret key in the file `.secret_key`. Then start the app:
-
-```bash
-python -m flask --app interface_layer.web.app run --debug
-```
-
-Open <http://127.0.0.1:5000>, choose **Create an account**, then save your profile; your exercises and weekly plan appear automatically. The file `fitez.db` and its tables are created automatically. Delete that file to reset all local data.
-
-## Cloud database (PostgreSQL)
-
-1. Create a PostgreSQL database with your cloud provider.
-2. Set these environment variables in the hosting settings:
-
-| Variable | Meaning |
-|---|---|
-| `DATABASE_URL` | `postgresql://USER:PASSWORD@HOST:5432/DATABASE`, as given by the provider (often with `?sslmode=require`). Percent-encode special characters in the password (for example `@` becomes `%40`). |
-| `SECRET_KEY` | A long random value, different from your local one. |
-| `SESSION_COOKIE_SECURE` | `true` (the site must use HTTPS). |
-
-3. Create the tables once, with the same `DATABASE_URL`:
+### Step 4 — Create the database on your machine
 
 ```bash
 python -m data_layer.database
 ```
 
-**Always set `DATABASE_URL` in the cloud.** If it is empty the app uses SQLite, and many hosts erase local files on restart. Local SQLite data is not copied to PostgreSQL.
+This one command creates the local SQLite file `fitez.db` with all the tables (users, profiles, plans, done ticks). It is safe to run again: existing data is kept. No `.env` is needed locally; the secret key is created automatically in `.secret_key`. Optionally copy `.env.example` to `.env` to change settings.
 
-The `flask run` command above is a development server. Use your host's production WSGI server when deploying. `.env` and `*.db` files are listed in `.gitignore`; never commit them.
+### Step 5 — Start the app
 
-## Login and security
+```bash
+python -m flask --app interface_layer.web.app run --debug
+```
 
-- Passwords are stored only as salted hashes (Werkzeug).
-- The login session is a signed, HTTP-only cookie that lasts 7 days and is renewed while you use the site.
-- Forms and API writes are protected with a CSRF token.
-- The user id always comes from the session, so a user can only read and change their own data.
-- Not included: password reset, email verification and login rate limiting. Add rate limiting and HTTPS before putting the site on the internet.
+### Step 6 — Open the website
+
+Open <http://127.0.0.1:5000>, choose **Create an account**, then save your profile. Your exercises and weekly plan appear automatically.
+
+### Useful notes
+
+- Admin area: log in with `admin` / `12345678` (see "Admin area").
+- Next time you only need `source .venv/bin/activate` (Step 2) and Step 5.
+- Stop the app: `Ctrl+C`.
+- Reset all local data: stop the app, delete `fitez.db`, then run Step 4 again.
+- If you see `ModuleNotFoundError`, the virtual environment is not active or Step 3 was skipped.
 
 ## Run tests
 
+Activate the virtual environment first (see "Run locally"), then:
+
 ```bash
-python -m unittest discover -s tests -v
-python tests/check_edges.py
+python -m unittest discover -s tests -v   # all unit and API tests
+python tests/check_edges.py               # every progression edge exists in the CSV
+```
+
+The last line of the first command must be `OK`. Nine tests are reported as skipped: they need PostgreSQL and run only when `TEST_DATABASE_URL` is set (see below). Run one file with `python -m unittest tests.test_modules -v`.
+
+Scaling benchmark of the weekly-scheduler algorithms (varying the number of exercises `n` and muscle groups `g`):
+
+```bash
+python -m benchmark_layer.benchmark
 ```
 
 The database tests run on a temporary SQLite file. To run them on PostgreSQL as well, create a separate database (`createdb fitez_test`) and set `TEST_DATABASE_URL=postgresql:///fitez_test` in `.env`. The tests remove the users they create.
 
 The tests cover normal, edge and invalid inputs. Test references are kept outside the runtime algorithm implementations. The comparison algorithms used by the Admin area are in `benchmark_layer/compared_algo/`.
-
-## Algorithms
-
-- **Max Heap:** custom implementation in `dsa_core_layer/structures/max_heap.py`.
-- **Progression:** custom adjacency-list Graph in `structures/graph.py`, plus BFS and Kahn's cycle check in `progression_graph.py`.
-- **Exercise ranking:** filters and weighted score in `exercise_ranker.py`, then custom Max Heap for top K.
-- **Weekly schedule:** 0/1 knapsack DP first (best score in the time budget), then a post-check: at least 3 muscle groups? If yes, that result is returned. If not, the exact bitmask DP runs (`solve_daily_hybrid` in `scheduler.py`). In the bitmask DP the best state must cover at least 3 muscle groups; the highest score wins, and on equal score the one with more groups. If 3 groups are impossible, the highest score is used.
-
-The core algorithms are written using basic loops, conditions, lists, dictionaries and sets. They do not use `heapq`, `networkx`, `deque`, `sorted()` or `.sort()` to perform the core operations.

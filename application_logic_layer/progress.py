@@ -14,7 +14,7 @@ Rules:
 import re
 from datetime import date, timedelta
 
-from dsa_core_layer.progression_graph import find_families, find_roots, node_statuses
+from dsa_core_layer.progression_planner import find_families, find_roots, node_statuses
 
 NEXT_UP_COUNT = 3
 MAX_EXERCISES_PER_UPDATE = 100

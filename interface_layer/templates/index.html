@@ -75,13 +75,13 @@
           </div>
 
           <div class="sidebar" id="profile-panel">
-            <form id="profile-form">
+            <form id="profile-form" novalidate>
               <section class="form-section">
                 <div class="section-title"><span>01</span><h3>About you</h3></div>
                 <div class="three-inputs">
-                  <label>Height <span>cm</span><input type="number" id="height" name="height_cm" min="120" max="230" value="165" required><small class="input-limit">120–230 cm</small></label>
-                  <label>Weight <span>kg</span><input type="number" id="weight" name="weight_kg" min="30" max="180" step="0.1" value="65" required><small class="input-limit">30–180 kg</small></label>
-                  <label>Age <span>yrs</span><input type="number" id="age" name="age" min="16" max="60" value="22" required><small class="input-limit">16–60 yrs</small></label>
+                  <label>Height <span>cm</span><input type="number" id="height" name="height_cm" min="120" max="230" value="165" required><small class="input-limit">120–230 cm</small><small class="field-error hidden" role="alert"></small></label>
+                  <label>Weight <span>kg</span><input type="number" id="weight" name="weight_kg" min="30" max="180" step="0.1" value="65" required><small class="input-limit">30–180 kg</small><small class="field-error hidden" role="alert"></small></label>
+                  <label>Age <span>yrs</span><input type="number" id="age" name="age" min="16" max="60" value="22" required><small class="input-limit">16–60 yrs</small><small class="field-error hidden" role="alert"></small></label>
                 </div>
                 <label class="bmi-standard-label" for="bmi-standard">BMI standard
                   <select id="bmi-standard" name="bmi_standard">
@@ -164,6 +164,7 @@
               <div class="profile-actions">
                 <button class="generate-button" type="submit"><span>Save profile</span><span class="button-arrow">→</span></button>
                 <p class="privacy-note"><span>✦</span> {{ "Admin preview: kept in memory only, never saved to the database." if admin else "Your profile is saved to your account." }}</p>
+                <p class="invalid-status hidden" id="profile-invalid-status" role="alert">Invalid input. Please fix the highlighted fields before saving.</p>
                 <p class="save-status hidden" id="profile-save-status" role="status">Profile saved. Your Today Exercise and Weekly plan are ready.</p>
               </div>
             </form>
@@ -211,6 +212,9 @@
             <span class="result-count" id="all-exercise-count">1,066 EXERCISES</span>
           </div>
           <div class="catalog-controls">
+            <label class="catalog-search">Search
+              <input type="search" id="catalog-search" placeholder="Type a word, e.g. squat" autocomplete="off">
+            </label>
             <label>Muscle group
               <select id="catalog-group"><option value="all">All groups</option></select>
             </label>
@@ -223,6 +227,7 @@
               </select>
             </label>
           </div>
+          {% if admin %}<div id="compare-search"></div>{% endif %}
           <div class="catalog-list" id="catalog-list">
             <div class="empty-state"><span class="empty-icon">▤</span><h3>Loading exercise library</h3><p>All exercises will appear here.</p></div>
           </div>
@@ -326,7 +331,7 @@
 
     <footer class="app-footer"><span>Fit<span>EZ</span> © 2026</span><span>Personalised exercise suggestions · Not medical advice </span></footer>
   </main>
-  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
-  {% if admin %}<script src="{{ url_for('static', filename='js/live_compare.js') }}"></script>{% endif %}
+  <script src="{{ url_for('static', filename='js/app.js', v='primary-muscle-1') }}"></script>
+  {% if admin %}<script src="{{ url_for('static', filename='js/live_compare.js', v='primary-muscle-1') }}"></script>{% endif %}
 </body>
 </html>

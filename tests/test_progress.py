@@ -9,7 +9,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from application_logic_layer.progress import build_progress, goals_to_keep
-from dsa_core_layer.progression_graph import build_graph, find_families, node_statuses
+from dsa_core_layer.progression_planner import build_graph, find_families, node_statuses
 
 GRAPH = build_graph([["A", "B"], ["B", "C"], ["D", "C"], ["X", "Y"]])
 BY_NAME = {name: {"level": "beginner", "equipment": "body only", "needs_bar": False}

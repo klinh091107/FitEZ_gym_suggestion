@@ -1,5 +1,5 @@
-# progression_graph.py — find the fewest progression steps to a target exercise.
-# Idea: use Kahn's algorithm to check cycles and BFS to find the shortest path.
+# progression_planner.py — find the fewest progression steps to a target exercise.
+# Idea: use a 3-colour DFS topological sort to check cycles and BFS to find the shortest path.
 # Time: O(V + E). Space: O(V + E).
 
 from dsa_core_layer.structures.graph import Graph
@@ -28,33 +28,45 @@ def find_roots(graph):
     return roots
 
 
-def has_cycle(graph):
+WHITE = 0  # not visited yet
+GREY = 1   # being visited
+BLACK = 2  # finished
+
+
+def visit(node, adjacency_list, colour, finished):
+    """Visit one node. Return True if a cycle is found below it."""
+    cycle = False
+    colour[node] = GREY
+    for next_node in adjacency_list[node]:
+        if colour[next_node] == GREY:
+            cycle = True  # an edge back to a node still being visited
+        elif colour[next_node] == WHITE:
+            if visit(next_node, adjacency_list, colour, finished):
+                cycle = True
+    colour[node] = BLACK
+    finished.append(node)
+    return cycle
+
+
+def dfs_topological_sort(graph):
+    """Return (has a cycle, topological order) using a 3-colour DFS."""
     adjacency_list = graph.adjacency_list
-    in_degree = {}
-    # Start every node with zero incoming edges.
+    colour = {}
     for node in adjacency_list:
-        in_degree[node] = 0
-    # Count incoming edges for each node.
+        colour[node] = WHITE
+    finished = []
+    cycle = False
     for node in adjacency_list:
-        for next_node in adjacency_list[node]:
-            in_degree[next_node] += 1
-    queue = []
-    # Add all nodes that have no incoming edges.
-    for node in adjacency_list:
-        if in_degree[node] == 0:
-            queue.append(node)
-    head = 0
-    removed = 0
-    # Process the queue without deleting items from the front.
-    while head < len(queue):
-        node = queue[head]
-        head += 1
-        removed += 1
-        for next_node in adjacency_list[node]:
-            in_degree[next_node] -= 1
-            if in_degree[next_node] == 0:
-                queue.append(next_node)
-    return removed != len(adjacency_list)
+        if colour[node] == WHITE:
+            if visit(node, adjacency_list, colour, finished):
+                cycle = True
+    # Nodes finish from last to first, so reverse the list.
+    finished.reverse()
+    return cycle, finished
+
+
+def has_cycle(graph):
+    return dfs_topological_sort(graph)[0]
 
 
 def build_path(parent, target):

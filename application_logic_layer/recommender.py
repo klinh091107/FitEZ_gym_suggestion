@@ -1,7 +1,7 @@
 """Connect profile validation, exercise ranking, progression and scheduling."""
 
 from dsa_core_layer.exercise_ranker import rank_exercises, rank_by_muscle_group
-from dsa_core_layer.scheduler import (
+from dsa_core_layer.weekly_plan.weekly_scheduler import (
     generate_weekly_schedule, daily_budget_minutes, fit_to_time, main_exercise_budget,
     pick_support_moves
 )

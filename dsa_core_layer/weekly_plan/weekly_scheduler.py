@@ -1,22 +1,24 @@
-# scheduler.py — choose exercises that fit the daily time budget.
-# Idea: run the cheap 0/1 knapsack DP first (best score within the time budget, muscle groups
-# ignored), then check that it trains at least MIN_GROUPS groups. If it does, that answer is
-# already the best possible. Only when it fails, run the exact bitmask DP below.
-# Knapsack time: Θ(items x units). Space: O(items x units).
-# Bitmask DP idea: 0/1 knapsack DP with a bitmask to track trained muscle groups.
-# Best state: it must cover at least the minimum number of groups; then the highest
-# score wins, and on equal score the state covering more groups wins.
-# If no state reaches the minimum (a very short day), the state covering the most groups
-# wins, then the highest score (fallback), so a short day is not spent on one group.
+# weekly_scheduler.py — builds the whole WEEKLY PLAN (the "Your plan" tab).
+# What this file does: for each training day it takes the ranked exercises, picks the main
+# exercises that fit the day's time budget, adds warm-up, optional Hip Mobility and cool-down
+# moves, and rotates the muscle groups across the week. The per-day pick itself is done by
+# daily_group_dp.py (same folder). It does NOT rank exercises: that is exercise_ranker.py (Max Heap).
+#
+# Idea: a group-wise DP picks the choice that trains the most muscle groups, then the highest
+# score, within the time budget (see daily_group_dp.py). min_groups_met says whether at least
+# MIN_GROUPS groups were trained. The plain 0/1 knapsack (solve_daily_knapsack) stays as a
+# baseline for the Admin comparison.
+# The candidate pool keeps the best moves of every group (GROUP_RESERVE).
 # Across the week, groups already trained on earlier days score lower, so the days rotate.
 # With no focus muscles every group is weighted the same, so the week is spread evenly.
 # Focus groups get a score boost and a gentler repeat decay: every group is still
 # covered, but the focus groups take more exercises and more minutes.
-# Time: O(items x units x 512). Space: O(units x 512).
+# Time: O(items x units + groups^2 x units^2). Space: O(groups x units).
 # One time unit is 15 seconds, so every set and rest time is a whole number of units.
 # An exercise's time_min (see training_time.py) already includes rest between sets;
 # no rest is added after its last set.
 
+from dsa_core_layer.weekly_plan.daily_group_dp import group_dp
 from dsa_core_layer.training_time import time_breakdown
 
 NUM_GROUPS = 9
@@ -116,58 +118,6 @@ def count_bits(mask):
     return count
 
 
-def create_dp(budget_units, num_masks):
-    dp = []
-    # Create one row for every possible amount of time.
-    for time_used in range(budget_units + 1):
-        dp.append([None] * num_masks)
-    dp[0][0] = (0, [])
-    return dp
-
-
-def update_dp_for_exercise(dp, exercise, index, budget_units, num_masks):
-    time_used = budget_units - exercise["units"]
-    # Go downwards so this exercise cannot be selected more than once.
-    while time_used >= 0:
-        # Try adding this exercise to every state already reached.
-        for mask in range(num_masks):
-            current = dp[time_used][mask]
-            if current is None:
-                continue
-            new_time = time_used + exercise["units"]
-            new_mask = mask | exercise["bit"]
-            new_score = current[0] + exercise["score"]
-            old = dp[new_time][new_mask]
-            if old is None or new_score > old[0]:
-                dp[new_time][new_mask] = (new_score, current[1] + [index])
-        time_used -= 1
-
-
-def find_best_states(dp, budget_units, num_masks, min_groups):
-    best = None
-    best_key = None  # (score, number of groups) of the best state
-    fallback = None
-    fallback_key = None  # (number of groups, score) of the fallback state
-    # Look at every possible time and muscle-group combination.
-    for time_used in range(budget_units + 1):
-        for mask in range(num_masks):
-            state = dp[time_used][mask]
-            if state is None:
-                continue
-            groups = count_bits(mask)
-            # Fallback: more groups first, then a higher score.
-            if fallback is None or (groups, state[0]) > fallback_key:
-                fallback = state
-                fallback_key = (groups, state[0])
-            if groups >= min_groups:
-                # Tuples compare the score first and the group count only on a tie.
-                key = (state[0], groups)
-                if best_key is None or key > best_key:
-                    best = state
-                    best_key = key
-    return best, fallback
-
-
 def build_knapsack_table(items, budget_units):
     """table[i][t] = best score using the first i items within t time units."""
     table = [[0] * (budget_units + 1)]
@@ -198,29 +148,30 @@ def solve_knapsack(items, budget_units):
     return chosen, table[len(items)][budget_units]
 
 
-def solve_daily_hybrid(pool, budget_units, min_groups, num_groups=NUM_GROUPS):
-    """Knapsack first; run the exact bitmask DP only if it trains too few groups."""
-    chosen, score = solve_knapsack(pool, budget_units)
+def solve_daily_knapsack(items, budget_units, min_groups, num_groups=NUM_GROUPS):
+    """Knapsack DP, then a post-check: does the choice train at least `min_groups` groups?
+
+    Returns (chosen indexes, best score, check passed). There is no repair step: when the
+    check fails, the best-scoring choice is still returned and flagged.
+    """
+    chosen, score = solve_knapsack(items, budget_units)
     mask = 0
     for index in chosen:
-        mask |= pool[index]["bit"]
-    if count_bits(mask) >= min_groups:
-        return chosen, score, True
-    return solve_bitmask_dp(pool, budget_units, min_groups, num_groups)
+        mask |= items[index]["bit"]
+    return chosen, score, count_bits(mask) >= min_groups
 
 
-def solve_bitmask_dp(pool, budget_units, min_groups, num_groups=NUM_GROUPS):
-    num_masks = 1 << num_groups
-    dp = create_dp(budget_units, num_masks)
-    # Add each candidate to the DP table once.
-    for index in range(len(pool)):
-        update_dp_for_exercise(dp, pool[index], index, budget_units, num_masks)
-    best, fallback = find_best_states(dp, budget_units, num_masks, min_groups)
-    if best is not None:
-        return best[1], best[0], True
-    if fallback is None:
-        return [], 0, False
-    return fallback[1], fallback[0], False
+def solve_daily_group_dp(items, budget_units, min_groups, num_groups=NUM_GROUPS):
+    """Group-wise DP: most muscle groups first, then the highest score within the time budget.
+
+    Returns (chosen indexes, best score, check passed): the check is whether the choice trains
+    at least `min_groups` groups. Each item's "bit" identifies its group.
+    """
+    exercises = [
+        {"score": item["score"], "units": item["units"], "muscle": item["bit"]} for item in items
+    ]
+    groups, score, chosen = group_dp(exercises, budget_units)
+    return chosen, score, groups >= min_groups
 
 
 def to_dp_items(exercises, scores, group_bits):
@@ -359,7 +310,7 @@ def get_available_candidates(ranked, used):
     return available, False
 
 
-def select_daily_exercises(candidates, budget_units, group_bits, solver=solve_daily_hybrid):
+def select_daily_exercises(candidates, budget_units, group_bits, solver=solve_daily_group_dp):
     exercises = []
     scores = []
     # Split ranked records into the data needed by the knapsack.
@@ -423,7 +374,7 @@ def main_exercise_budget(daily_minutes, ranked, hip_mobility, include_support,
 
 def generate_weekly_schedule(ranked, profile, include_support, warm_up_pool,
                              cool_down_pool, include_hip_mobility, hip_mobility_pool,
-                             group_bits, solver=solve_daily_hybrid):
+                             group_bits, solver=solve_daily_group_dp):
     daily_minutes = daily_budget_minutes(profile)
     used = set()
     used_warm_up_names = set()

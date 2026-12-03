@@ -46,6 +46,11 @@ document.addEventListener("plan-ready", async () => {
   await showComparison("scheduler");
 });
 
+document.addEventListener("search-done", (event) => {
+  if (event.detail) showComparison("search", `?q=${encodeURIComponent(event.detail)}`);
+  else $("#compare-search").innerHTML = "";
+});
+
 document.addEventListener("progression-found", (event) => {
   showComparison("graph", `?target=${encodeURIComponent(event.detail)}`);
 });

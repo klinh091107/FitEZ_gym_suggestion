@@ -14,9 +14,10 @@ os.environ.setdefault("SECRET_KEY", "test-only-secret")
 
 from dsa_core_layer.structures.max_heap import get_top_k
 from dsa_core_layer.exercise_ranker import passes_filters, rank_exercises, score_exercise
-from dsa_core_layer.progression_graph import build_graph, has_cycle, shortest_path
+from dsa_core_layer.progression_planner import build_graph, has_cycle, shortest_path
 from dsa_core_layer.training_time import add_training_time
-from dsa_core_layer.scheduler import solve_bitmask_dp, solve_daily_hybrid, pick_support_moves, fit_to_time, sum_minutes
+from benchmark_layer.compared_algo import bitmask_dp_schedule
+from dsa_core_layer.weekly_plan.weekly_scheduler import solve_daily_knapsack, pick_support_moves, fit_to_time, sum_minutes
 from data_layer.data_loader import load_data
 from application_logic_layer.profile_parser import parse_profile, compute_bmi
 from application_logic_layer.recommender import recommend, public_exercise
@@ -42,7 +43,7 @@ class BestStateTests(unittest.TestCase):
         return {"score": score, "units": units, "bit": 1 << group}
 
     def solve(self, items, budget):
-        chosen, score, met = solve_bitmask_dp(items, budget, 3, 6)
+        chosen, score, met = bitmask_dp_schedule(items, budget, 3, 6)
         groups = {items[index]["bit"] for index in chosen}
         return chosen, score, len(groups), met
 
@@ -160,20 +161,29 @@ class SchedulerTests(unittest.TestCase):
             {"score": 1, "units": 1, "bit": 2},
             {"score": 1, "units": 1, "bit": 4}
         ]
-        chosen, score, groups_ok = solve_bitmask_dp(pool, 10, 3)
+        chosen, score, groups_ok = bitmask_dp_schedule(pool, 10, 3)
         self.assertEqual(chosen, [0, 1, 3, 4])
         self.assertEqual(score, 21)
         self.assertTrue(groups_ok)
 
-    def test_hybrid_matches_bitmask_score(self):
+    def test_knapsack_post_check(self):
         random.seed(21)
         for _ in range(300):
             pool = [{"score": random.randint(1, 12), "units": random.randint(1, 5),
                      "bit": 1 << random.randint(0, 4)} for _ in range(random.randint(0, 12))]
             budget = random.randint(2, 12)
-            _, hybrid_score, hybrid_ok = solve_daily_hybrid(pool, budget, 3)
-            _, exact_score, exact_ok = solve_bitmask_dp(pool, budget, 3)
-            self.assertEqual((hybrid_ok, hybrid_score), (exact_ok, exact_score))
+            chosen, score, passed = solve_daily_knapsack(pool, budget, 3)
+            self.assertEqual(score, sum(pool[index]["score"] for index in chosen))
+            self.assertLessEqual(sum(pool[index]["units"] for index in chosen), budget)
+            groups = {pool[index]["bit"] for index in chosen}
+            self.assertEqual(passed, len(groups) >= 3)
+            _, exact_score, exact_ok = bitmask_dp_schedule(pool, budget, 3)
+            # The knapsack score is never below the bitmask score, and when the post-check
+            # passes the group rule is met at the best possible score.
+            self.assertGreaterEqual(score, exact_score)
+            if passed:
+                self.assertTrue(exact_ok)
+                self.assertEqual(score, exact_score)
 
     def test_budget_and_group_coverage_against_bruteforce(self):
         random.seed(14)
@@ -184,7 +194,7 @@ class SchedulerTests(unittest.TestCase):
             pool = []
             for index in range(size):
                 pool.append({"score": random.randint(1, 12), "units": random.randint(1, 5), "bit": 1 << random.randint(0, 4)})
-            chosen, score, groups_ok = solve_bitmask_dp(pool, budget, minimum)
+            chosen, score, groups_ok = bitmask_dp_schedule(pool, budget, minimum)
             best_valid = None
             best_any = None  # (number of groups, score): the fallback when the minimum is missed
             for mask in range(1 << size):

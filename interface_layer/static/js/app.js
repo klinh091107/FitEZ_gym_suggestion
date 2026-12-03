@@ -269,11 +269,43 @@ function clearResults() {
   renderGroupFilters();
 }
 
+// Check one number field against its min/max. Shows or clears the warning under it.
+function validateNumberField(input) {
+  const value = input.value.trim();
+  const min = Number(input.min);
+  const max = Number(input.max);
+  const label = input.closest("label");
+  const unit = label.querySelector("span").textContent.trim();
+  let message = "";
+  if (value === "" || Number.isNaN(Number(value))) {
+    message = "Please enter a number.";
+  } else if (Number(value) < min || Number(value) > max) {
+    message = `Must be between ${min} and ${max} ${unit}.`;
+  }
+  const warning = label.querySelector(".field-error");
+  warning.textContent = message;
+  warning.classList.toggle("hidden", !message);
+  input.classList.toggle("invalid", Boolean(message));
+  input.setAttribute("aria-invalid", message ? "true" : "false");
+  return !message;
+}
+
+function validateProfileFields() {
+  // Check every field (no early exit) so all warnings show at once.
+  const results = ["#height", "#weight", "#age"].map((selector) => validateNumberField($(selector)));
+  return results.every(Boolean);
+}
+
 async function saveProfileForm(event) {
   event.preventDefault();
   hideError();
-  const form = $("#profile-form");
-  if (!form.reportValidity()) return;
+  $("#profile-save-status").classList.add("hidden");
+  const fieldsValid = validateProfileFields();
+  $("#profile-invalid-status").classList.toggle("hidden", fieldsValid);
+  if (!fieldsValid) {
+    $("#profile-form .invalid")?.focus();
+    return;
+  }
 
   const profile = collectProfile();
   if (profile.goals.length !== 1) {
@@ -330,6 +362,13 @@ function announcePlan() {
 }
 
 // The picture of the exercise's primary muscle. Without one, the card keeps its group colour.
+// The primary_muscle column from the exercise data, capitalised; falls back to the group.
+function muscleLabel(exercise) {
+  const muscle = String(exercise.primary_muscle || "").trim();
+  if (!muscle) return GROUP_LABELS[exercise.group] || exercise.group;
+  return muscle.charAt(0).toUpperCase() + muscle.slice(1);
+}
+
 function exerciseVisual(exercise, index, groupLabel) {
   const number = `<span class="visual-index">${String(index + 1).padStart(2, "0")}</span>`;
   const muscle = String(exercise.primary_muscle || "").toLowerCase();
@@ -562,7 +601,7 @@ function handleDoneClick(event) {
 function exerciseCard(exercise, index, featured = false) {
   const groupLabel = GROUP_LABELS[exercise.group] || exercise.group;
   const steps = (exercise.step_list || []).map((step) => `<li>${escapeHtml(step)}</li>`).join("");
-  const description = `${exercise.primary_muscle || groupLabel} · ${exercise.mechanic || "Exercise"} movement`;
+  const description = `${muscleLabel(exercise)} · ${exercise.mechanic || "Exercise"} movement`;
   return `<article class="exercise-card ${featured ? "featured" : ""}">
     ${exerciseVisual(exercise, index, groupLabel)}
     <div class="exercise-content"><div class="exercise-topline"><span class="mini-tag">${escapeHtml(exercise.level)}</span><span class="mini-tag">${escapeHtml(exercise.category)}</span><span class="score-tag">${exercise.score ?? ""} PTS</span>${exercise.beginner_bonus ? '<span class="bonus-tag">BEGINNER +1</span>' : ""}</div>
@@ -606,7 +645,7 @@ function renderProgression(progression) {
 
   let markup = "";
   progression.path.forEach((exercise, index) => {
-    markup += `<article class="progression-step ${index === 0 ? "start" : ""}" data-name="${escapeHtml(exercise.name)}"><span class="step-number">STEP ${String(index + 1).padStart(2, "0")}</span><span class="step-status"></span><h3>${escapeHtml(exercise.name)}</h3><p>Equipment: <strong>${escapeHtml(exercise.equipment)}</strong></p><p>Muscle group: ${escapeHtml(GROUP_LABELS[exercise.group] || exercise.group)}</p><span class="step-level">${escapeHtml(exercise.level)}</span>${doneButton("today", exercise.name, "Done today")}</article>`;
+    markup += `<article class="progression-step ${index === 0 ? "start" : ""}" data-name="${escapeHtml(exercise.name)}"><span class="step-number">STEP ${String(index + 1).padStart(2, "0")}</span><span class="step-status"></span><h3>${escapeHtml(exercise.name)}</h3><p>Equipment: <strong>${escapeHtml(exercise.equipment)}</strong></p><p>Primary muscle: ${escapeHtml(muscleLabel(exercise))}</p><span class="step-level">${escapeHtml(exercise.level)}</span>${doneButton("today", exercise.name, "Done today")}</article>`;
     if (index < progression.path.length - 1) markup += `<span class="step-arrow">→</span>`;
   });
   container.innerHTML = markup;
@@ -699,7 +738,7 @@ function renderSchedule() {
     // Hip Mobility is listed and counted like any other exercise.
     const sessionExercises = [...day.exercises, ...day.hip_mobility];
     const exerciseMarkup = sessionExercises.map((exercise, index) =>
-      `<div class="day-exercise"><span class="day-index">${index + 1}</span><div><strong>${escapeHtml(exercise.name)}</strong><small>${escapeHtml(GROUP_LABELS[exercise.group] || exercise.group)} · ${timeLabel(exercise)} · ${escapeHtml(exercise.equipment)}</small></div>${doneButton(day.day, exercise.name)}</div>`
+      `<div class="day-exercise"><span class="day-index">${index + 1}</span><div><strong>${escapeHtml(exercise.name)}</strong><small>${escapeHtml(muscleLabel(exercise))} · ${timeLabel(exercise)} · ${escapeHtml(exercise.equipment)}</small></div>${doneButton(day.day, exercise.name)}</div>`
     ).join("");
 
     const coolDownMarkup = supportBlock("cooldown", "COOL-DOWN", day.cool_down);
@@ -722,15 +761,18 @@ async function loadCatalog() {
   catalogRequest = true;
   const group = $("#catalog-group").value;
   const level = $("#catalog-level").value;
+  const search = $("#catalog-search").value.trim();
   const container = $("#catalog-list");
   container.innerHTML = `<div class="empty-state"><span class="empty-icon">▤</span><h3>Loading exercises</h3><p>Reading the exercise dataset.</p></div>`;
 
   try {
-    const response = await apiFetch(`/api/exercises?group=${encodeURIComponent(group)}&level=${encodeURIComponent(level)}`);
+    const response = await apiFetch(`/api/exercises?group=${encodeURIComponent(group)}&level=${encodeURIComponent(level)}&q=${encodeURIComponent(search)}`);
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Could not load the exercise library.");
     renderCatalog(data.exercises, data.count);
     catalogLoaded = true;
+    // Admin User Preview listens for this to measure the search.
+    document.dispatchEvent(new CustomEvent("search-done", { detail: search }));
   } catch (error) {
     container.innerHTML = `<div class="empty-state"><h3>Could not load exercises</h3><p>${escapeHtml(error.message)}</p></div>`;
   } finally {
@@ -765,7 +807,7 @@ function renderCatalog(exercises, count) {
       const exercise = groupExercises[index];
       markup += `<article class="catalog-item">
         <div class="catalog-item-number">${String(index + 1).padStart(3, "0")}</div>
-        <div class="catalog-item-main"><h3>${escapeHtml(exercise.name)}</h3><p>${escapeHtml(exercise.primary_muscle)} · ${escapeHtml(groupLabel)}</p></div>
+        <div class="catalog-item-main"><h3>${escapeHtml(exercise.name)}</h3><p>${escapeHtml(muscleLabel(exercise))}</p></div>
         <div class="catalog-item-tags"><span>${escapeHtml(exercise.level)}</span><span>${escapeHtml(exercise.equipment)}</span><span>${exercise.duration_min} min${exercise.per_set ? " / set" : ""}</span></div>
       </article>`;
     }
@@ -802,7 +844,7 @@ function renderWorkoutSets(sets) {
     let exerciseMarkup = "";
     routine.exercises.forEach((exercise, exerciseIndex) => {
       const steps = (exercise.step_list || []).map((step) => `<li>${escapeHtml(step)}</li>`).join("");
-      exerciseMarkup += `<article class="routine-exercise"><div class="routine-exercise-number">${String(exerciseIndex + 1).padStart(2, "0")}</div><div class="routine-exercise-content"><div class="routine-exercise-heading"><strong>${escapeHtml(exercise.name)}</strong><span>${exercise.duration_min} min</span></div><small>${escapeHtml(exercise.primary_muscle || GROUP_LABELS[exercise.group] || exercise.group)} · ${escapeHtml(exercise.level)} · ${escapeHtml(exercise.equipment)}</small>${steps ? `<details class="exercise-details"><summary>How to perform</summary><ol>${steps}</ol></details>` : ""}</div></article>`;
+      exerciseMarkup += `<article class="routine-exercise"><div class="routine-exercise-number">${String(exerciseIndex + 1).padStart(2, "0")}</div><div class="routine-exercise-content"><div class="routine-exercise-heading"><strong>${escapeHtml(exercise.name)}</strong><span>${exercise.duration_min} min</span></div><small>${escapeHtml(muscleLabel(exercise))} · ${escapeHtml(exercise.level)} · ${escapeHtml(exercise.equipment)}</small>${steps ? `<details class="exercise-details"><summary>How to perform</summary><ol>${steps}</ol></details>` : ""}</div></article>`;
     });
 
     markup += `<article class="routine-card"><div class="routine-card-top"><span class="routine-tag">${escapeHtml(routine.tag)}</span><span class="routine-duration">${routine.duration_min} MIN</span></div><h3>${escapeHtml(routine.title)}</h3><p class="routine-description">${escapeHtml(routine.description)}</p><div class="routine-meta"><span>${escapeHtml(routine.level)}</span><span>${escapeHtml(routine.equipment)}</span></div><div class="routine-exercises">${exerciseMarkup}</div></article>`;
@@ -844,6 +886,15 @@ function setupEvents() {
     $(selector).addEventListener("input", updateBmiPreview);
   });
   $("#bmi-standard").addEventListener("change", updateBmiPreview);
+  ["#height", "#weight", "#age"].forEach((selector) => {
+    $(selector).addEventListener("input", () => {
+      const valid = validateNumberField($(selector));
+      // Hide the "Invalid input" note near Save once every field is fixed.
+      if (valid && $$("#profile-form .invalid").length === 0) {
+        $("#profile-invalid-status").classList.add("hidden");
+      }
+    });
+  });
 
   $("#profile-form").addEventListener("change", () => {
     updateChoiceStyles();
@@ -865,6 +916,11 @@ function setupEvents() {
   });
   $("#catalog-group").addEventListener("change", loadCatalog);
   $("#catalog-level").addEventListener("change", loadCatalog);
+  $("#catalog-search").addEventListener("input", () => {
+    // If a request is still running, try again right after it.
+    if (catalogRequest) { setTimeout(loadCatalog, 150); return; }
+    loadCatalog();
+  });
   $("#recommendation-grid").addEventListener("click", handleDoneClick);
   $("#today-session-bar").addEventListener("click", handleDoneClick);
   $("#schedule-list").addEventListener("click", handleDoneClick);

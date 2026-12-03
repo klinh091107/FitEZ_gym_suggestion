@@ -9,14 +9,14 @@ from benchmark_layer.benchmark import (
     DEFAULT_REPEATS, get_data, measure, weekly_input
 )
 from benchmark_layer.compared_algo import (
-    coverage_greedy_schedule, dag_shortest_path, dfs_path, dfs_topological_sort,
+    kmp_search, bitmask_dp_pruned, bitmask_dp_schedule, coverage_greedy_schedule, remove_dominated, dag_shortest_path, dfs_path, kahn_has_cycle,
     knapsack_with_check, linear_scan_top_k, merge_sort_top_k
 )
+from dsa_core_layer.exercise_search import search
 from dsa_core_layer.exercise_ranker import passes_filters, score_exercise
-from dsa_core_layer.progression_graph import build_graph, has_cycle, shortest_path
-from dsa_core_layer.scheduler import (
-    MIN_GROUPS, POOL_CAP, daily_budget_minutes, generate_weekly_schedule, solve_bitmask_dp,
-    solve_daily_hybrid
+from dsa_core_layer.progression_planner import build_graph, dfs_topological_sort, has_cycle, shortest_path
+from dsa_core_layer.weekly_plan.weekly_scheduler import (
+    MIN_GROUPS, POOL_CAP, daily_budget_minutes, generate_weekly_schedule, solve_daily_group_dp, solve_daily_knapsack
 )
 from dsa_core_layer.structures.max_heap import get_top_k
 
@@ -76,6 +76,30 @@ def compare_ranking(profile):
     return {"tables": [build_table("Ranking (top-5 exercises)", label, algorithms)]}
 
 
+# ---------- Search (All Exercise) ----------
+
+def compare_search(query, index):
+    if not query.strip():
+        raise ValueError("Type a word in the search box first.")
+    exercises = get_data()["dataset"]["all_rows"]
+
+    def describe(result, results):
+        if len(result) == len(results[0]):
+            return f"{len(result)} exercises found (same as hash map)."
+        return f"{len(result)} exercises found (hash map: {len(results[0])}; hash map matches the start of a word; KMP matches anywhere)."
+
+    algorithms = [
+        ("Hash map (word → exercises)", True, "O(W·p + r)", "O(W·p + r)", "O(W) index",
+         "Index built once at startup. Looks at each indexed word (W) for a prefix match (p letters), so results show while typing.",
+         lambda: search(index, query), describe),
+        ("KMP substring search", False, "O(N·(L + m))", "O(N·(L + m))", "O(m)",
+         "Scans every name once per search. Also finds part of a word (\"squa\" → squat).",
+         lambda: kmp_search(exercises, query), describe)
+    ]
+    label = f'Search: "{query}" · N = {len(exercises)} exercises'
+    return {"tables": [build_table("Exercise search", label, algorithms)]}
+
+
 # ---------- 2. Progression ----------
 
 def compare_graph(target):
@@ -104,12 +128,12 @@ def compare_graph(target):
         return "Cycle found." if cycle else "No cycle: the graph is a DAG."
 
     check_algorithms = [
-        ("Kahn's topological sort", True, "O(V + E)", "O(V + E)", "O(V)",
-         "In-degree and queue. The app runs this at startup.",
+        ("DFS topological sort + cycle check", True, "O(V + E)", "O(V + E)", "O(V)",
+         "3-colour marking; a back edge means a cycle. The app runs this at startup.",
          lambda: has_cycle(graph), describe_check),
-        ("DFS topological sort + cycle check", False, "O(V + E)", "O(V + E)", "O(V)",
-         "3-colour marking; a back edge means a cycle.",
-         lambda: dfs_topological_sort(graph)[0], describe_check)
+        ("Kahn's topological sort", False, "O(V + E)", "O(V + E)", "O(V)",
+         "In-degree and queue.",
+         lambda: kahn_has_cycle(graph), describe_check)
     ]
     size = f"V = {vertices}, E = {edges}"
     return {"tables": [
@@ -119,6 +143,22 @@ def compare_graph(target):
 
 
 # ---------- 3. Weekly scheduler ----------
+
+def coverage_first(algorithm, prune=False):
+    """Adapt a coverage-first algorithm (most groups, then score) to the solver shape
+    (items, budget, min_groups, num_groups) -> (chosen, score, min groups met)."""
+    def solve(items, budget, min_groups, _num_groups):
+        exercises = [{"score": i["score"], "units": i["units"], "muscle": i["bit"]} for i in items]
+        if prune:
+            kept = remove_dominated(exercises, budget)
+            where = {id(e): i for i, e in enumerate(exercises)}
+            positions = [where[id(e)] for e in kept]
+        else:
+            kept, positions = exercises, list(range(len(exercises)))
+        groups, score, chosen = algorithm(kept, budget)
+        return [positions[i] for i in chosen], score, groups >= min_groups
+    return solve
+
 
 def compare_scheduler(profile):
     profile = parse_profile(profile)
@@ -158,23 +198,24 @@ def compare_scheduler(profile):
                 f"{muscles} primary muscles: {verdict}.")
 
     algorithms = [
-        ("Knapsack DP + post-check → Bitmask DP fallback", True,
-         "Θ(nT) best, O(n·T·2^m·K) worst", "Θ(nT) best, O(n·T·2^m·K) worst",
-         "O(nT) best, O(T·2^m·K) worst",
-         "Knapsack first. If it trains fewer than 3 groups, the exact bitmask DP runs. Per day.",
-         plan(solve_daily_hybrid), describe),
-        ("Bitmask DP only", False, "O(n·T·2^m·K)", "O(n·T·2^m·K)", "O(T·2^m·K)",
-         "dp[t][mask]. Each state keeps its chosen list (K items). Always runs. Per day.",
-         plan(solve_bitmask_dp), describe),
+        ("Knapsack DP + coverage post-check", False, "Θ(nT)", "Θ(nT)", "O(nT)",
+         "Best score in the time budget, then checks the group rule. No repair step. Per day.",
+         plan(solve_daily_knapsack), describe),
+        ("Bitmask DP", False, "O(n·T·2^m·K)", "O(n·T·2^m·K)", "O(T·2^m·K)",
+         "dp[t][mask]. Exact for the group rule; each state keeps its chosen list (K items). Per day.",
+         plan(bitmask_dp_schedule), describe),
+        ("Group-wise DP (coverage-first)", True, "O(Σnₖ·T + g²T²)", "O(Σnₖ·T + g²T²)", "O(gT)",
+         "Counts covered groups instead of a mask; most groups first, then score. Per day.",
+         plan(solve_daily_group_dp), describe),
+        ("Pruned bitmask DP + dominance (coverage-first)", False, "O(n·T·2^m)", "O(n log n + n′·T·2^m), n′ ≤ m·⌊T/t_min⌋",
+         "O(T·2^m)", "Sparse masks, pruned states, dominated exercises removed. Most groups first. Per day.",
+         plan(coverage_first(bitmask_dp_pruned, prune=True)), describe),
         ("Coverage-first greedy", False, "O(nm + n log n)", "O(nm + n log n)", "O(n)",
          "Covers 3 groups first when time allows. Optimality not guaranteed.",
          plan(lambda items, budget, groups, _m: coverage_greedy_schedule(items, budget, groups)),
-         describe),
-        ("Knapsack DP + coverage post-check", False, "Θ(nT)", "Θ(nT)", "O(nT)",
-         "Checks the group rule afterwards. There is no repair step (the app adds one: bitmask DP).",
-         plan(lambda items, budget, groups, _m: knapsack_with_check(items, budget, groups)),
          describe)
     ]
     label = (f"Whole week: {days} days, up to {daily_minutes} min a day, "
              f"n ≤ {POOL_CAP} candidates per day (complexities are per day)")
     return {"tables": [build_table("Weekly scheduler", label, algorithms)]}
+

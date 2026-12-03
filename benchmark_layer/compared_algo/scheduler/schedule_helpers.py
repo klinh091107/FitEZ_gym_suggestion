@@ -2,7 +2,7 @@
 # Every scheduler returns (chosen indexes, total score, minimum groups met),
 # the same shape as solve_daily_knapsack.
 
-from dsa_core_layer.scheduler import count_bits
+from dsa_core_layer.weekly_plan.weekly_scheduler import count_bits
 
 
 def total_units(items, chosen):

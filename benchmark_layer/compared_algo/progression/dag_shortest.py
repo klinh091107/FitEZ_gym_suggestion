@@ -2,8 +2,7 @@
 # Idea: go through the nodes in topological order and keep the smallest distance.
 # Time: O(V + E). Space: O(V).
 
-from benchmark_layer.compared_algo.progression.dfs_topological import dfs_topological_sort
-from dsa_core_layer.progression_graph import build_path, find_roots
+from dsa_core_layer.progression_planner import build_path, dfs_topological_sort, find_roots
 
 
 def dag_shortest_path(graph, target):

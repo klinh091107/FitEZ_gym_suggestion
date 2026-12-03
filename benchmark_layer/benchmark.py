@@ -5,15 +5,17 @@ Results are real time.perf_counter() measurements.
 """
 
 import json
+import random
 import statistics
 import threading
 import time
+import timeit
 from pathlib import Path
 
 from application_logic_layer.recommender import timed_dataset
 from data_layer.data_loader import load_data
 from dsa_core_layer.exercise_ranker import rank_exercises
-from dsa_core_layer.scheduler import (
+from dsa_core_layer.weekly_plan.weekly_scheduler import (
     daily_budget_minutes, hip_budget_minutes, main_exercise_budget, pick_hip_mobility, to_units
 )
 
@@ -120,3 +122,78 @@ def weekly_input(dataset, profile):
         [exercise for _, exercise in ranked("hip_mobility_pool")],
         dataset["group_bit"]
     )
+
+
+# ---------- Scaling benchmark: coverage-first scheduler (varying n and g) ----------
+
+SCALE_T = 200          # time budget in 15 s units (50 minutes)
+SCALE_REPEATS = 3
+# An algorithm is skipped when n x T x 2^g is above its limit (it would run for minutes).
+SCALE_WORK_LIMIT = {"original bitmask": 1e8, "pruned bitmask": 1e9}
+
+
+def synthetic_exercises(n, g, seed=1):
+    """n random exercises over g primary muscles: units 4-60, integer scores 1-100."""
+    rng = random.Random(seed)
+    return [{"score": rng.randint(1, 100), "units": rng.randint(4, 60), "muscle": rng.randrange(g)}
+            for _ in range(n)]
+
+
+def median_ms(function, repeats=SCALE_REPEATS):
+    """timeit: median of `repeats` single runs, in milliseconds."""
+    return statistics.median(timeit.repeat(function, number=1, repeat=repeats)) * 1000
+
+
+def scale_row(n, g, T=SCALE_T):
+    """Time every coverage-first algorithm on one synthetic instance."""
+    from benchmark_layer.compared_algo import (
+        bitmask_dp_pruned, bitmask_dp_schedule, group_dp, remove_dominated
+    )
+    items = synthetic_exercises(n, g)
+    bit_items = [{"score": i["score"], "units": i["units"], "bit": 1 << i["muscle"]} for i in items]
+    reduced = remove_dominated(items, T)
+    work = n * T * 2 ** g
+    runs = {
+        "original bitmask": (work, lambda: bitmask_dp_schedule(bit_items, T, g + 1, g)),
+        "pruned bitmask": (work, lambda: bitmask_dp_pruned(items, T)),
+        "pruned bitmask + dominance": (0, lambda: bitmask_dp_pruned(remove_dominated(items, T), T)),
+        "group_dp": (0, lambda: group_dp(items, T)),
+        "group_dp + dominance": (0, lambda: group_dp(remove_dominated(items, T), T)),
+    }
+    row = {"n": n, "g": g, "after_dominance": len(reduced)}
+    values = set()
+    for name, (cost, function) in runs.items():
+        if cost > SCALE_WORK_LIMIT.get(name, float("inf")):
+            row[name] = None
+            continue
+        row[name] = median_ms(function)
+        result = function()
+        # The original returns (indexes, score, met); the others (groups, score, indexes).
+        values.add((len({items[i]["muscle"] for i in result[0]}), result[1])
+                   if name == "original bitmask" else result[:2])
+    row["agree"] = len(values) == 1
+    return row
+
+
+def print_scale(title, rows):
+    names = ["original bitmask", "pruned bitmask", "pruned bitmask + dominance",
+             "group_dp", "group_dp + dominance"]
+    print("\n" + title)
+    print(f"{'n':>8} {'g':>3} {'kept':>6} " + " ".join(f"{name:>26}" for name in names) + "  same")
+    for row in rows:
+        cells = ["skipped" if row[name] is None else f"{row[name]:.1f} ms" for name in names]
+        print(f"{row['n']:>8} {row['g']:>3} {row['after_dominance']:>6} "
+              + " ".join(f"{cell:>26}" for cell in cells) + f"  {row['agree']}")
+
+
+def run_scale_benchmark():
+    """(a) fix g, vary n; (b) fix n, vary g. Run: python -m benchmark_layer.benchmark"""
+    print(f"Coverage-first scheduler, T = {SCALE_T} units, median of {SCALE_REPEATS} runs")
+    print_scale("(a) g = 8, n varies",
+                [scale_row(n, 8) for n in (1_000, 10_000, 100_000)])
+    print_scale("(b) n = 10000, g varies",
+                [scale_row(10_000, g) for g in (4, 8, 12, 17)])
+
+
+if __name__ == "__main__":
+    run_scale_benchmark()

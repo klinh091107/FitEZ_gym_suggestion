@@ -8,7 +8,7 @@ import secrets
 import time
 from functools import wraps
 
-from flask import Blueprint, g, jsonify, redirect, render_template, request, session, url_for
+from flask import Blueprint, current_app, g, jsonify, redirect, render_template, request, session, url_for
 
 from application_logic_layer import auth
 from benchmark_layer import benchmark, live_compare
@@ -92,6 +92,9 @@ def timed_response(compare, argument):
 def compare_api(section):
     if section == "graph":
         return timed_response(live_compare.compare_graph, request.args.get("target", "").strip())
+    if section == "search":
+        index = current_app.config["SEARCH_INDEX"]
+        return timed_response(lambda q: live_compare.compare_search(q, index), request.args.get("q", ""))
     compare = {
         "ranking": live_compare.compare_ranking,
         "scheduler": live_compare.compare_scheduler

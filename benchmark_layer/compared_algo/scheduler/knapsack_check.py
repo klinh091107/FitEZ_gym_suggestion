@@ -1,10 +1,10 @@
 # 0/1 knapsack with a coverage check afterwards, and nothing to repair a failed check.
-# This is the first step of the app's hybrid solver; here it is used alone for comparison.
+# This was the weekly scheduler's algorithm (solve_daily_knapsack); the app now uses the group-wise DP.
 # Muscle groups are ignored while filling the table and only checked at the end.
-# Time: O(n x T). Space: O(n x T).
+# Time: Θ(n x T). Space: O(n x T).
 
 from benchmark_layer.compared_algo.scheduler.schedule_helpers import has_enough_groups
-from dsa_core_layer.scheduler import solve_knapsack
+from dsa_core_layer.weekly_plan.weekly_scheduler import solve_knapsack
 
 
 def knapsack_with_check(items, budget_units, min_groups):
