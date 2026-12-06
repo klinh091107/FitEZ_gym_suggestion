@@ -36,7 +36,7 @@ function collectProfile() {
     weight_kg: Number($("#weight").value),
     age: Number($("#age").value),
     bmi_standard: $("#bmi-standard").value,
-    level: $("input[name='level']:checked").value,
+    level: $("input[name='level']:checked")?.value,
     goals: selectedValues("goals"),
     equipment: selectedValues("equipment"),
     focus_muscles: selectedValues("focus_muscles"),
@@ -89,18 +89,18 @@ function setCheckedValues(name, values) {
 }
 
 function fillForm(profile) {
-  $("#height").value = profile.height_cm ?? 165;
-  $("#weight").value = profile.weight_kg ?? 65;
-  $("#age").value = profile.age ?? 22;
+  $("#height").value = profile.height_cm ?? "";
+  $("#weight").value = profile.weight_kg ?? "";
+  $("#age").value = profile.age ?? "";
   $("#bmi-standard").value = profile.bmi_standard ?? "asian";
 
-  const level = profile.level ?? "beginner";
+  const level = profile.level;
   const radio = $(`input[name="level"][value="${level}"]`);
   if (radio) radio.checked = true;
 
   // One goal only. Profiles saved earlier may list several, so show the first.
-  setCheckedValues("goals", (profile.goals ?? ["lose_weight"]).slice(0, 1));
-  setCheckedValues("equipment", profile.equipment ?? ["dumbbell", "machine"]);
+  setCheckedValues("goals", (profile.goals ?? []).slice(0, 1));
+  setCheckedValues("equipment", profile.equipment ?? []);
   setCheckedValues("focus_muscles", profile.focus_muscles ?? []);
 
   $("#pullup-bar").checked = Boolean(profile.has_pullup_bar);
@@ -308,6 +308,10 @@ async function saveProfileForm(event) {
   }
 
   const profile = collectProfile();
+  if (!profile.level) {
+    showError("Please select your level.");
+    return;
+  }
   if (profile.goals.length !== 1) {
     showError("Please select a training goal.");
     return;

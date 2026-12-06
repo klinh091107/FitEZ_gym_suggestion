@@ -79,9 +79,9 @@
               <section class="form-section">
                 <div class="section-title"><span>01</span><h3>About you</h3></div>
                 <div class="three-inputs">
-                  <label>Height <span>cm</span><input type="number" id="height" name="height_cm" min="120" max="230" value="165" required><small class="input-limit">120–230 cm</small><small class="field-error hidden" role="alert"></small></label>
-                  <label>Weight <span>kg</span><input type="number" id="weight" name="weight_kg" min="30" max="180" step="0.1" value="65" required><small class="input-limit">30–180 kg</small><small class="field-error hidden" role="alert"></small></label>
-                  <label>Age <span>yrs</span><input type="number" id="age" name="age" min="16" max="60" value="22" required><small class="input-limit">16–60 yrs</small><small class="field-error hidden" role="alert"></small></label>
+                  <label>Height <span>cm</span><input type="number" id="height" name="height_cm" min="120" max="230" required><small class="input-limit">120–230 cm</small><small class="field-error hidden" role="alert"></small></label>
+                  <label>Weight <span>kg</span><input type="number" id="weight" name="weight_kg" min="30" max="180" step="0.1" required><small class="input-limit">30–180 kg</small><small class="field-error hidden" role="alert"></small></label>
+                  <label>Age <span>yrs</span><input type="number" id="age" name="age" min="16" max="60" required><small class="input-limit">16–60 yrs</small><small class="field-error hidden" role="alert"></small></label>
                 </div>
                 <label class="bmi-standard-label" for="bmi-standard">BMI standard
                   <select id="bmi-standard" name="bmi_standard">
@@ -95,7 +95,7 @@
               <section class="form-section">
                 <div class="section-title"><span>02</span><h3>Experience level</h3></div>
                 <div class="choice-row" id="level-options">
-                  <label class="choice-card selected"><input type="radio" name="level" value="beginner" checked><span>Beginner</span></label>
+                  <label class="choice-card"><input type="radio" name="level" value="beginner"><span>Beginner</span></label>
                   <label class="choice-card"><input type="radio" name="level" value="intermediate"><span>Intermediate</span></label>
                   <label class="choice-card"><input type="radio" name="level" value="expert"><span>Expert</span></label>
                 </div>
@@ -104,7 +104,7 @@
               <section class="form-section">
                 <div class="section-title"><span>03</span><h3>Your goal</h3><small>Choose one</small></div>
                 <div class="pill-options" id="goal-options" role="radiogroup" aria-label="Your goal">
-                  <label class="select-pill selected"><input type="radio" name="goals" value="lose_weight" checked><span>Lose weight</span></label>
+                  <label class="select-pill"><input type="radio" name="goals" value="lose_weight"><span>Lose weight</span></label>
                   <label class="select-pill"><input type="radio" name="goals" value="build_muscle"><span>Build muscle</span></label>
                   <label class="select-pill"><input type="radio" name="goals" value="get_stronger"><span>Get stronger</span></label>
                   <label class="select-pill"><input type="radio" name="goals" value="endurance"><span>Endurance</span></label>
@@ -116,9 +116,9 @@
                 <p class="hint">Bodyweight exercises are always included.</p>
                 <label class="choose-all-equipment"><input type="checkbox" id="choose-all-equipment"><span class="fake-check"></span><strong>Choose all equipment</strong></label>
                 <div class="check-grid" id="equipment-options">
-                  <label><input type="checkbox" name="equipment" value="dumbbell" checked><span class="fake-check"></span>Dumbbell</label>
+                  <label><input type="checkbox" name="equipment" value="dumbbell"><span class="fake-check"></span>Dumbbell</label>
                   <label><input type="checkbox" name="equipment" value="barbell"><span class="fake-check"></span>Barbell</label>
-                  <label><input type="checkbox" name="equipment" value="machine" checked><span class="fake-check"></span>Machine</label>
+                  <label><input type="checkbox" name="equipment" value="machine"><span class="fake-check"></span>Machine</label>
                   <label><input type="checkbox" name="equipment" value="cable"><span class="fake-check"></span>Cable</label>
                   <label><input type="checkbox" name="equipment" value="kettlebells"><span class="fake-check"></span>Kettlebells</label>
                   <label><input type="checkbox" name="equipment" value="bands"><span class="fake-check"></span>Bands</label>
