@@ -17,6 +17,7 @@ function comparisonTable(table) {
   const slowest = Math.max(...table.rows.map((row) => row.time_ms));
   return `<article class="compare-card"><h3>${escapeHtml(table.title)}</h3>
     <p>${escapeHtml(table.input)} · median of ${table.repeats} runs after 1 warm-up</p>
+    ${table.legend ? `<p class="legend"><strong>Symbols:</strong> ${escapeHtml(table.legend)}</p>` : ""}
     <div class="table-scroll"><table class="live-table">
       <thead><tr><th>Algorithm</th><th>Real time</th><th>Time (worst)</th><th>Time (average)</th><th>Space</th></tr></thead>
       <tbody>${table.rows.map((row) => comparisonRow(row, slowest)).join("")}</tbody>

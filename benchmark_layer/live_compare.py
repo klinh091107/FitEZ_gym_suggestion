@@ -23,7 +23,7 @@ from dsa_core_layer.structures.max_heap import get_top_k
 TOP_K = 5
 
 
-def build_table(title, input_label, algorithms):
+def build_table(title, input_label, algorithms, legend=""):
     """algorithms: list of (name, current?, worst, average, space, note, function, describe).
 
     describe(result) returns one sentence about what that algorithm produced.
@@ -43,7 +43,7 @@ def build_table(title, input_label, algorithms):
     fastest = min(rows, key=lambda row: row["time_ms"])
     for row in rows:
         row["fastest"] = row is fastest
-    return {"title": title, "input": input_label, "repeats": DEFAULT_REPEATS, "rows": rows}
+    return {"title": title, "input": input_label, "legend": legend, "repeats": DEFAULT_REPEATS, "rows": rows}
 
 
 # ---------- 1. Ranking ----------
@@ -73,7 +73,8 @@ def compare_ranking(profile):
          lambda: linear_scan_top_k(items, TOP_K), describe)
     ]
     label = f"N = {len(items)} candidates after filter, k = {TOP_K}"
-    return {"tables": [build_table("Ranking (top-5 exercises)", label, algorithms)]}
+    legend = "N = candidates after the filter · k = how many top exercises are taken (5)."
+    return {"tables": [build_table("Ranking (top-5 exercises)", label, algorithms, legend)]}
 
 
 # ---------- Search (All Exercise) ----------
@@ -89,15 +90,17 @@ def compare_search(query, index):
         return f"{len(result)} exercises found (hash map: {len(results[0])}; hash map matches the start of a word; KMP matches anywhere)."
 
     algorithms = [
-        ("Hash map (word → exercises)", True, "O(W·p + r)", "O(W·p + r)", "O(W) index",
-         "Index built once at startup. Looks at each indexed word (W) for a prefix match (p letters), so results show while typing.",
+        ("Hash map (word → exercises)", True, "O(p + r)", "O(1 + r)", "O(N·L) index",
+         "Every word prefix is a key, built once at startup. One lookup per typed word, so results show while typing.",
          lambda: search(index, query), describe),
         ("KMP substring search", False, "O(N·(L + m))", "O(N·(L + m))", "O(m)",
          "Scans every name once per search. Also finds part of a word (\"squa\" → squat).",
          lambda: kmp_search(exercises, query), describe)
     ]
     label = f'Search: "{query}" · N = {len(exercises)} exercises'
-    return {"tables": [build_table("Exercise search", label, algorithms)]}
+    legend = ("N = exercises in the library · "
+              "p = letters typed (prefix length) · r = exercises found · L = letters in one exercise name · m = letters in the typed word.")
+    return {"tables": [build_table("Exercise search", label, algorithms, legend)]}
 
 
 # ---------- 2. Progression ----------
@@ -136,9 +139,10 @@ def compare_graph(target):
          lambda: kahn_has_cycle(graph), describe_check)
     ]
     size = f"V = {vertices}, E = {edges}"
+    graph_legend = "V = exercises (vertices of the graph) · E = progression edges (\"easier → harder\" links)."
     return {"tables": [
-        build_table("Progression path", f"Target: {target} · {size}", path_algorithms),
-        build_table("Cycle check (whole graph, a different task)", size, check_algorithms)
+        build_table("Progression path", f"Target: {target} · {size}", path_algorithms, graph_legend),
+        build_table("Cycle check (whole graph, a different task)", size, check_algorithms, graph_legend)
     ]}
 
 
@@ -217,5 +221,9 @@ def compare_scheduler(profile):
     ]
     label = (f"Whole week: {days} days, up to {daily_minutes} min a day, "
              f"n ≤ {POOL_CAP} candidates per day (complexities are per day)")
-    return {"tables": [build_table("Weekly scheduler", label, algorithms)]}
+    legend = ("n = candidate exercises in a day · T = the day's time budget in time units (1 unit = 15 s) · "
+              "m = muscle groups tracked by the bitmask · g = number of muscle groups · "
+              "K = exercises stored in one DP state · nₖ = candidates in muscle group k (Σnₖ = n) · "
+              "n′ = candidates left after dominated ones are removed · t_min = shortest exercise time.")
+    return {"tables": [build_table("Weekly scheduler", label, algorithms, legend)]}
 

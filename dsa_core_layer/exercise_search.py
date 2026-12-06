@@ -1,8 +1,8 @@
 """
 Search exercises by word with a hash map (Python dict).
-Idea: build once: word -> list of exercises that contain the word.
-Search = for each typed word, take the exercises of every indexed word that starts with it,
-so results appear while the user is still typing ("squa" finds squat).
+Idea: build once: prefix -> exercises whose name has a word starting with it.
+Every prefix of a word is a key, so one lookup per typed word finds the matches while the
+user is still typing ("squa" finds squat).
 """
 
 
@@ -11,29 +11,25 @@ def words_of(text):
 
 
 def build_search_index(exercises):
+    """Every prefix of every word -> {exercise id: exercise} (insertion order kept)."""
     index = {}
     for exercise in exercises:
         for word in set(words_of(exercise["name"])):
-            if word not in index:
-                index[word] = []
-            index[word].append(exercise)
+            for end in range(1, len(word) + 1):
+                prefix = word[:end]
+                if prefix not in index:
+                    index[prefix] = {}
+                index[prefix][exercise["id"]] = exercise
     return index
 
 
 def search(index, query):
-    """Exercises whose name contains every typed word."""
+    """Exercises whose name contains every typed word (as the start of a word)."""
     typed = words_of(query)
     if not typed:
         return []
-    result = None
-    for word in typed:
-        ids = {}
-        for key in index:
-            if key.startswith(word):
-                for exercise in index[key]:
-                    ids[exercise["id"]] = exercise
-        if result is None:
-            result = ids
-        else:
-            result = {i: e for i, e in result.items() if i in ids}
+    result = index.get(typed[0], {})
+    for word in typed[1:]:
+        found = index.get(word, {})
+        result = {i: e for i, e in result.items() if i in found}
     return list(result.values())
