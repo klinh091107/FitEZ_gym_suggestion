@@ -8,6 +8,8 @@ from dsa_core_layer.structures.max_heap import get_top_k
 LEVEL_RANK = {"beginner": 1, "intermediate": 2, "expert": 3}
 
 def passes_filters(exercise, profile):
+    """Hard filters: return False if the exercise needs unavailable equipment or a pull-up bar,
+    is above the user's level, or is high impact for an Obese BMI class."""
     if exercise["equipment"] != "body only" and exercise["equipment"] not in profile["equipment"]:
         return False
     if exercise["needs_bar"] and not profile["has_pullup_bar"]:
@@ -19,6 +21,7 @@ def passes_filters(exercise, profile):
     return True
 
 def goal_matches(exercise, goal):
+    """Return True if the exercise supports the given training goal."""
     if goal == "build_muscle":
         return exercise["category"] == "strength"
     if goal == "get_stronger":
@@ -34,6 +37,8 @@ def goal_matches(exercise, goal):
     return False
 
 def score_exercise(exercise, profile, beginner_bonus_names=None):
+    """Weighted score: +5 per supported goal, +3 focus muscle, +2 same level, +1 compound,
+    +1 beginner bonus."""
     score = 0
     # Add five points for each selected goal that this exercise supports.
     for goal in profile["goals"]:
@@ -51,6 +56,8 @@ def score_exercise(exercise, profile, beginner_bonus_names=None):
     return score
 
 def rank_exercises(pool, profile, count, beginner_bonus_names=None):
+    """Filter and score the pool, then return the top `count` as (score, exercise) pairs
+    using the max-heap."""
     items = []
     # Score only exercises that pass every hard constraint.
     for exercise in pool:
@@ -66,6 +73,7 @@ def rank_exercises(pool, profile, count, beginner_bonus_names=None):
     return result
 
 def rank_by_muscle_group(muscle_index, profile, count, beginner_bonus_names=None):
+    """Rank each indexed muscle-group bucket independently for the group breakdown."""
     result = {}
     # Rank each indexed bucket independently for the group breakdown.
     for group in muscle_index:

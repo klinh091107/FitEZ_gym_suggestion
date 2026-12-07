@@ -3,11 +3,13 @@ max_heap.py: select the best K records without sorting the full input.
 Idea: keep the highest-priority record at the root, then remove it K times.
 """
 
-# key[0]: score
-# key[1]: exercise["n_groups"]
-# key[2]: exercise["id"]
 def is_better(item_a, item_b):
-    # Compare score first, then muscle coverage, then the smaller exercise id.
+    """Compare score first, then muscle coverage, then the smaller exercise id.
+
+    key[0]: score
+    key[1]: exercise["n_groups"]
+    key[2]: exercise["id"]
+    """
     key_a = item_a[0]
     key_b = item_b[0]
 
@@ -24,7 +26,7 @@ def is_better(item_a, item_b):
     return key_a[2] < key_b[2]
 
 def sift_down(items, index, size):
-    # Keep moving the item down while one of its children has a higher priority.
+    """Keep moving the item down while one of its children has a higher priority."""
     while True:
         left_child = 2 * index + 1
         right_child = 2 * index + 2
@@ -39,7 +41,7 @@ def sift_down(items, index, size):
         index = biggest
 
 def build_heap(items):
-    # Repair parents from the last parent back to the root.
+    """Repair parents from the last parent back to the root."""
     index = len(items) // 2 - 1
     while index >= 0:
         sift_down(items, index, len(items))
