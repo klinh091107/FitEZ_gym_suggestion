@@ -16,7 +16,7 @@ from data_layer import database
 from data_layer.data_loader import load_data, load_muscle_images
 from application_logic_layer import auth
 from application_logic_layer.profile_parser import ALLOWED_GOALS, ALLOWED_EQUIPMENT, LEVELS, parse_profile
-from application_logic_layer.recommender import recommend, public_exercise, last_today_groups
+from application_logic_layer.recommender import recommend, public_exercise, last_today_groups, last_today_names
 from application_logic_layer.workout_sets import build_workout_sets
 from application_logic_layer.progress import build_progress, goals_to_keep, parse_date, parse_update
 from dsa_core_layer.exercise_search import build_search_index, search
@@ -418,8 +418,9 @@ def recommendation_api():
         return jsonify({"error": "Please complete and save your profile first."}), 400
 
     try:
-        avoid_groups = last_today_groups(g.store.get_completions(g.user["id"]), DATASET["by_name"])
-        result = recommend(profile, DATASET, avoid_groups)
+        completions = g.store.get_completions(g.user["id"])
+        avoid_groups = last_today_groups(completions, DATASET["by_name"])
+        result = recommend(profile, DATASET, avoid_groups, last_today_names(completions))
     except ValueError as error:
         return jsonify({"error": str(error)}), 400
     except Exception:

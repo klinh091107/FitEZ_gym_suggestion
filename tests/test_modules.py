@@ -413,6 +413,10 @@ class RecommenderTests(unittest.TestCase):
         self.assertEqual(groups, {first[0]["group"]} - {"Cardio"})
         second = recommend(payload, DATASET, groups)["top_k"]
         self.assertNotEqual([e["name"] for e in first], [e["name"] for e in second])
+        from application_logic_layer.recommender import last_today_names
+        names = last_today_names(done)
+        third = recommend(payload, DATASET, groups, names)["top_k"]
+        self.assertNotIn(first[0]["name"], [e["name"] for e in third])
         self.assertEqual(last_today_groups([], DATASET["by_name"]), set())
 
     def check_totals(self, times, exercises, warm_up, cool_down, minutes):

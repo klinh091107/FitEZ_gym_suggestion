@@ -83,6 +83,15 @@ def last_today_groups(completions, by_name):
     return groups
 
 
+def last_today_names(completions):
+    """Names of the exercises ticked in Today on the most recent date."""
+    today_ticks = [item for item in completions if item["slot"] == "today"]
+    if not today_ticks:
+        return set()
+    latest = max(item["date"] for item in today_ticks)
+    return {item["name"] for item in today_ticks if item["date"] == latest}
+
+
 def prefer_other_groups(ranked, avoid_groups):
     """Move exercises of the groups just trained behind the others, keeping rank order.
 
@@ -95,8 +104,9 @@ def prefer_other_groups(ranked, avoid_groups):
     return fresh + repeat
 
 
-def recommend(payload, dataset, avoid_groups=None):
-    """Build the plan. avoid_groups are the groups of the last Today exercises done."""
+def recommend(payload, dataset, avoid_groups=None, avoid_names=None):
+    """Build the plan. avoid_groups/avoid_names come from the last Today exercises done."""
+    avoid_names = avoid_names or set()
     profile = parse_profile(payload)
     dataset = timed_dataset(dataset, profile["goals"][0])
 
@@ -111,7 +121,9 @@ def recommend(payload, dataset, avoid_groups=None):
     # Chosen Hip Mobility moves count as normal exercises, so they take their time first.
     today_hip = []
     if profile["include_hip_mobility"]:
-        today_hip = fit_to_time(hip_pairs, today_minutes, 2)
+        today_hip = fit_to_time(
+            [pair for pair in hip_pairs if pair[1]["name"] not in avoid_names], today_minutes, 2
+        )
     group_ranked = rank_by_muscle_group(
         dataset["muscle_index"], profile, len(dataset["main_pool"]), beginner_bonus_names
     )
@@ -142,7 +154,9 @@ def recommend(payload, dataset, avoid_groups=None):
         today_minutes, all_ranked, hip_exercises, profile["include_stretch"],
         warm_up_ranked, cool_down_ranked
     )
-    today_ranked = prefer_other_groups(all_ranked, avoid_groups)
+    # Exercises already done today never come back in the new Today plan.
+    fresh_ranked = [pair for pair in all_ranked if pair[1]["name"] not in avoid_names]
+    today_ranked = prefer_other_groups(fresh_ranked, avoid_groups)
     main_ranked = fit_to_time(today_ranked, main_minutes, 5)
     top_ranked = main_ranked + today_hip
     today_exercises = [exercise for score, exercise in top_ranked]

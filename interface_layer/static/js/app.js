@@ -598,11 +598,8 @@ function handleDoneClick(event) {
   if (button.classList.contains("done-button")) {
     saveDone(slot, [button.dataset.name], button.getAttribute("aria-pressed") !== "true");
   } else {
-    const completing = !button.classList.contains("is-complete");
-    saveDone(slot, sessionNames(slot), completing).then(() => {
-      // Finishing today's session loads a fresh plan instead of keeping the ticked exercises.
-      if (slot === "today" && completing && !progressSaving && sessionNames("today").every((name) => isDone("today", name))) generatePlan();
-    });
+    // Completing a session only ticks it; a new plan comes from "Save & Generate New Plan".
+    saveDone(slot, sessionNames(slot), !button.classList.contains("is-complete"));
   }
 }
 
