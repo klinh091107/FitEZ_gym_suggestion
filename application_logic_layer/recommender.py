@@ -157,7 +157,8 @@ def recommend(payload, dataset, avoid_groups=None, avoid_names=None):
     # Exercises already done today never come back in the new Today plan.
     fresh_ranked = [pair for pair in all_ranked if pair[1]["name"] not in avoid_names]
     today_ranked = prefer_other_groups(fresh_ranked, avoid_groups)
-    main_ranked = fit_to_time(today_ranked, main_minutes, 5)
+    # No fixed top-k: fill the time the user has.
+    main_ranked = fit_to_time(today_ranked, main_minutes)
     top_ranked = main_ranked + today_hip
     today_exercises = [exercise for score, exercise in top_ranked]
     today = build_today(

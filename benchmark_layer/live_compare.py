@@ -16,12 +16,11 @@ from dsa_core_layer.exercise_search import search
 from dsa_core_layer.exercise_ranker import passes_filters, score_exercise
 from dsa_core_layer.progression_planner import build_graph, dfs_topological_sort, has_cycle, shortest_path
 from dsa_core_layer.weekly_plan.weekly_scheduler import (
-    MIN_GROUPS, POOL_CAP, daily_budget_minutes, generate_weekly_schedule, solve_daily_group_dp, solve_daily_knapsack
+    MIN_GROUPS, POOL_CAP, daily_budget_minutes, fit_to_time, generate_weekly_schedule, solve_daily_group_dp,
+    solve_daily_knapsack
 )
+from dsa_core_layer.training_time import add_training_times
 from dsa_core_layer.structures.max_heap import get_top_k
-
-TOP_K = 5
-
 
 def build_table(title, input_label, algorithms, legend=""):
     """algorithms: list of (name, current?, worst, average, space, note, function, describe).
@@ -57,6 +56,11 @@ def compare_ranking(profile):
             score = score_exercise(exercise, profile, dataset["beginner_bonus_names"])
             items.append(((score, exercise["n_groups"], exercise["id"]), exercise))
 
+    # k is no longer fixed: it is how many ranked exercises fit in the user's daily time.
+    timed = {item["id"]: item for item in add_training_times([pair[1] for pair in items], profile["goals"][0])}
+    ranked = [(key[0], timed[exercise["id"]]) for key, exercise in get_top_k(items, len(items))]
+    top_k = max(1, len(fit_to_time(ranked, daily_budget_minutes(profile))))
+
     def describe(result, results):
         if not result:
             return "No exercise passes the filters."
@@ -65,16 +69,17 @@ def compare_ranking(profile):
 
     algorithms = [
         ("MaxHeap (heapify + k pops)", True, "O(N + k log N)", "O(N + k log N)", "O(N)",
-         "Bottom-up heapify, then k pops.", lambda: get_top_k(items, TOP_K), describe),
+         "Bottom-up heapify, then k pops.", lambda: get_top_k(items, top_k), describe),
         ("Merge sort + take k", False, "O(N log N + k)", "O(N log N + k)", "O(N)",
-         "Does the same work for any input order.", lambda: merge_sort_top_k(items, TOP_K), describe),
+         "Does the same work for any input order.", lambda: merge_sort_top_k(items, top_k), describe),
         ("Linear scan repeated k times", False, "O(kN)", "O(kN)", "O(N)",
          "Works on an O(N) copy so the input is not changed.",
-         lambda: linear_scan_top_k(items, TOP_K), describe)
+         lambda: linear_scan_top_k(items, top_k), describe)
     ]
-    label = f"N = {len(items)} candidates after filter, k = {TOP_K}"
-    legend = "N = candidates after the filter · k = how many top exercises are taken (5)."
-    return {"tables": [build_table("Ranking (top-5 exercises)", label, algorithms, legend)]}
+    label = f"N = {len(items)} candidates after filter, k = {top_k}"
+    legend = ("N = candidates after the filter · k = number of top exercises taken. "
+              "The app pops all candidates (k = N), so its ranking cost is O(N log N).")
+    return {"tables": [build_table("Ranking (top-k exercises that fit the time)", label, algorithms, legend)]}
 
 
 # ---------- Search (All Exercise) ----------

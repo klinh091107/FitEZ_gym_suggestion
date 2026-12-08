@@ -70,12 +70,16 @@ def sum_minutes(exercises):
     return total
 
 
-def fit_to_time(ranked, minutes, count):
-    """Take up to `count` exercises in rank order that fit in `minutes`."""
+def fit_to_time(ranked, minutes, count=None):
+    """Take exercises in rank order that fit in `minutes`, at most `count` if given.
+
+    One pass over the ranked list: O(N) time, O(k) extra space, k = exercises picked.
+    With no `count`, k depends on the time: k <= minutes / shortest exercise time.
+    """
     picked = []
     remaining = minutes
     for score, exercise in ranked:
-        if len(picked) == count:
+        if count is not None and len(picked) == count:
             break
         if exercise["time_min"] <= remaining:
             picked.append((score, exercise))
